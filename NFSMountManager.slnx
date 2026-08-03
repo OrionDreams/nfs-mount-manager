@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NFSMountManager.App/NFSMountManager.App.csproj" />
+    <Project Path="src/NFSMountManager.Application/NFSMountManager.Application.csproj" />
+    <Project Path="src/NFSMountManager.Domain/NFSMountManager.Domain.csproj" />
+    <Project Path="src/NFSMountManager.Infrastructure/NFSMountManager.Infrastructure.csproj" />
+    <Project Path="src/NFSMountManager.Helper/NFSMountManager.Helper.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NFSMountManager.Tests/NFSMountManager.Tests.csproj" />
+  </Folder>
+</Solution>

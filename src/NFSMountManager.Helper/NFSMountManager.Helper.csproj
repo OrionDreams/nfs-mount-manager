@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>nfsmountmanager-helper</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NFSMountManager.Application/NFSMountManager.Application.csproj" />
+    <ProjectReference Include="../NFSMountManager.Domain/NFSMountManager.Domain.csproj" />
+    <ProjectReference Include="../NFSMountManager.Infrastructure/NFSMountManager.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

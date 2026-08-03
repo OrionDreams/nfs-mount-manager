@@ -1,0 +1,46 @@
+# NFSMountManager
+
+A Linux desktop application for managing systemd NFS mount/automount units, including optional bindfs UID/GID mapping.
+
+## Architecture
+
+- `NFSMountManager.App`: Avalonia UI, MVVM, unprivileged.
+- `NFSMountManager.Application`: use cases and interfaces.
+- `NFSMountManager.Domain`: immutable domain models and validation.
+- `NFSMountManager.Infrastructure`: systemd discovery, settings, process invocation.
+- `NFSMountManager.Helper`: narrow privileged helper launched through `pkexec`.
+- `NFSMountManager.Tests`: unit tests for validation and unit generation.
+
+The GUI never writes `/etc/systemd/system` directly. It sends a JSON request to the helper, which validates paths and operations again, writes atomically, backs up existing files, verifies units with `systemd-analyze verify`, reloads systemd, and enables/starts automount units.
+
+## Build
+
+Requires .NET 10 SDK and Avalonia 12.
+
+```bash
+dotnet restore
+dotnet build -c Release
+dotnet test -c Release
+dotnet run --project src/NFSMountManager.App
+```
+
+## Install on Arch/CachyOS
+
+Build the package from `packaging/arch/PKGBUILD`. Runtime dependencies include `bindfs`, `nfs-utils`, `polkit`, and `systemd`.
+
+## Current prototype scope
+
+Implemented:
+
+- read mount and automount units from `/etc/systemd/system`;
+- group compatible unit pairs;
+- create direct NFS pairs or four-unit bindfs configurations;
+- local UID/GID detection;
+- remote UID/GID suggestion from an already mounted matching export, with a warning;
+- configurable raw and visible mount roots;
+- start, stop, enable, and disable units;
+- backups before overwriting;
+- `systemd-escape` and `systemd-analyze verify`;
+- Polkit policy and native package scaffolding.
+
+Not yet implemented: editing/adopting unmanaged units, destructive removal, live journal viewer, and non-Arch packaging recipes.

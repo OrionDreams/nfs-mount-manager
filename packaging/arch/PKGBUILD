@@ -1,0 +1,25 @@
+pkgname=nfsmountmanager-git
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='GUI for systemd NFS mount and bindfs mapping management'
+arch=('x86_64')
+url='https://github.com/OWNER/NFSMountManager'
+license=('Apache-2.0')
+depends=('bindfs' 'nfs-utils' 'polkit' 'systemd')
+makedepends=('dotnet-sdk')
+source=("$pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname"
+  dotnet publish src/NFSMountManager.App -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out/app
+  dotnet publish src/NFSMountManager.Helper -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out/helper
+}
+package() {
+  cd "$pkgname"
+  install -Dm755 out/app/nfsmountmanager "$pkgdir/usr/bin/nfsmountmanager"
+  install -Dm755 out/helper/nfsmountmanager-helper "$pkgdir/usr/libexec/nfsmountmanager-helper"
+  install -Dm644 packaging/polkit/io.github.nfsmountmanager.policy "$pkgdir/usr/share/polkit-1/actions/io.github.nfsmountmanager.policy"
+  install -Dm644 packaging/desktop/io.github.nfsmountmanager.desktop "$pkgdir/usr/share/applications/io.github.nfsmountmanager.desktop"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

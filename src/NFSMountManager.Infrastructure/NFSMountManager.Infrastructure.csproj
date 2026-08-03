@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../NFSMountManager.Application/NFSMountManager.Application.csproj" />
+    <ProjectReference Include="../NFSMountManager.Domain/NFSMountManager.Domain.csproj" />
+    <PackageReference Include="Tomlyn" />
+  </ItemGroup>
+</Project>
