@@ -1,0 +1,1 @@
+Always follow the tech stack and compilation standards listed in the root file `./DEVELOPERS.md`

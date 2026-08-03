@@ -1,0 +1,1 @@
+Always read and respect the current task checkpoint listed in the root file `./PROJECT_NOTES.md`
