@@ -26,8 +26,7 @@ public sealed class IdentityService(IProcessRunner runner) : IIdentityService
     public async Task<RemoteIdentitySuggestion?> SuggestRemoteIdentityAsync(string remote, CancellationToken ct = default)
     {
         var find = await runner.RunAsync("findmnt", ["-rn", "-S", remote, "-o", "TARGET"], ct);
-        var target = find.Output.Split('
-', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        var target = find.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
         if (string.IsNullOrWhiteSpace(target)) return null;
         var stat = await runner.RunAsync("stat", ["-c", "%u:%g", target], ct);
         if (stat.ExitCode != 0) return null;
@@ -49,10 +48,11 @@ public sealed class SettingsService : ISettingsService
     public async Task SaveAsync(AppSettings s, CancellationToken ct = default)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
-        var text = $"raw_mount_root = "{s.RawMountRoot}"
+        var text = $"""
+raw_mount_root = "{s.RawMountRoot}"
 visible_mount_root = "{s.VisibleMountRoot}"
 timeout_idle_seconds = {s.TimeoutIdleSeconds}
-";
+""";
         await File.WriteAllTextAsync(PathName, text, ct);
     }
 }

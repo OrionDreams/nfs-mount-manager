@@ -1,4 +1,8 @@
-using NFSMountManager.Domain; namespace NFSMountManager.Tests;
+using Xunit;
+using NFSMountManager.Domain;
+
+namespace NFSMountManager.Tests;
+
 public sealed class ValidationTests
 {
  [Fact] public void Derives_share_name()=>Assert.Equal("StoredFiles",MountValidation.DeriveShareName("192.168.1.2:/volume1/StoredFiles"));

@@ -1,6 +1,16 @@
-using Avalonia; using Avalonia.Controls.ApplicationLifetimes; using Avalonia.Markup.Xaml; using Microsoft.Extensions.DependencyInjection; using NFSMountManager.Application; using NFSMountManager.Infrastructure; using NFSMountManager.App.ViewModels; using NFSMountManager.App.Views;
+using AvaloniaApplication = Avalonia.Application; 
+using Avalonia.Controls.ApplicationLifetimes; 
+using Avalonia.Markup.Xaml; 
+using Microsoft.Extensions.DependencyInjection; 
+using NFSMountManager.Application; 
+using NFSMountManager.Infrastructure; 
+using NFSMountManager.App.ViewModels; 
+using NFSMountManager.App.Views;
+
+
 namespace NFSMountManager.App;
-public sealed partial class App:Application
+
+public sealed partial class App:AvaloniaApplication
 {
  public override void Initialize()=>AvaloniaXamlLoader.Load(this);
  public override void OnFrameworkInitializationCompleted(){

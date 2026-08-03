@@ -4,9 +4,10 @@ namespace NFSMountManager.Application;
 
 public sealed class MountPlanBuilder(ISystemdEscaper escaper) : IMountPlanBuilder
 {
-    private const string Marker = "# Managed-By=NFSMountManager
+    private const string Marker = """
+# Managed-By=NFSMountManager
 # NFSMountManager-Version=1
-";
+""";
     public async Task<MountPlan> BuildAsync(CreateMountRequest r, CancellationToken ct = default)
     {
         var errors = MountValidation.Validate(r);
@@ -35,7 +36,8 @@ public sealed class MountPlanBuilder(ISystemdEscaper escaper) : IMountPlanBuilde
         return new(units, dirs, autos);
     }
 
-    private static string RawMount(CreateMountRequest r, string where) => $"""{Marker}
+    private static string RawMount(CreateMountRequest r, string where) => $"""
+{Marker}
 [Unit]
 Description=NFS {r.ShareName}
 After=network-online.target
@@ -48,7 +50,8 @@ Type=nfs
 Options=rw,noexec,nosuid,nodev,vers=4.1,nofail,soft,timeo=5,retrans=4,noatime,nodiratime,rsize=1048576,wsize=1048576,nconnect=4,x-gvfs-hide
 """;
 
-    private static string BindMount(CreateMountRequest r, string raw, string visible, string rawMount, IdentityMapping m) => $"""{Marker}
+    private static string BindMount(CreateMountRequest r, string raw, string visible, string rawMount, IdentityMapping m) => $"""
+{Marker}
 [Unit]
 Description=Mapped NFS {r.ShareName}
 Requires={rawMount}
@@ -61,7 +64,8 @@ Type=fuse.bindfs
 Options=map={m.RemoteUid}/{m.LocalUid}:@{m.RemoteGid}/@{m.LocalGid}
 """;
 
-    private static string Automount(string where, int timeout, string description) => $"""{Marker}
+    private static string Automount(string where, int timeout, string description) => $"""
+{Marker}
 [Unit]
 Description=Automount {description}
 

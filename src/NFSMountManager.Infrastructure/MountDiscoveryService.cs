@@ -19,7 +19,22 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
             var raw=bind?parsed.FirstOrDefault(x=>x.Kind=="mount" && x.Where==m.What):null;
             var rawAuto=raw is null?null:parsed.FirstOrDefault(x=>x.Kind=="automount" && x.Where==raw.Where);
             var state=await StateAsync(m.Name,ct);
-            list.Add(new(Path.GetFileName(m.Where),m.Where!,bind?m.What:null,bind?raw?.What:m.What,bind,m.Managed,m.Name,auto?.Name,raw?.Name,rawAuto?.Name,state));
+            // list.Add(new(Path.GetFileName(m.Where),m.Where!,bind?m.What:null,bind?raw?.What:m.What,bind,m.Managed,m.Name,auto?.Name,raw?.Name,rawAuto?.Name,state));
+            var visiblePath = m.Where!;
+            var displayName = Path.GetFileName(visiblePath) ?? visiblePath;
+
+            list.Add(new(
+                displayName,
+                visiblePath,
+                bind ? m.What : null,
+                bind ? raw?.What : m.What,
+                bind,
+                m.Managed,
+                m.Name,
+                auto?.Name,
+                raw?.Name,
+                rawAuto?.Name,
+                state));
         }
         return list.OrderBy(x=>x.DisplayName,StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -27,8 +42,7 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
     private async Task<UnitState?> StateAsync(string name,CancellationToken ct)
     {
         var r=await runner.RunAsync("systemctl",["show",name,"--property=ActiveState,SubState,UnitFileState","--value"],ct);
-        if(r.ExitCode!=0)return null; var p=r.Output.Split('
-',StringSplitOptions.RemoveEmptyEntries);
+        if(r.ExitCode!=0)return null; var p=r.Output.Split('\n',StringSplitOptions.RemoveEmptyEntries);
         return p.Length>=3?new(name,p[0],p[1],p[2]):null;
     }
 

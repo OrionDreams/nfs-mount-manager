@@ -1,10 +1,132 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:NFSMountManager.App.ViewModels" x:Class="NFSMountManager.App.Views.MainWindow" x:DataType="vm:MainWindowViewModel" Title="NFSMountManager" Width="1060" Height="760" MinWidth="850" MinHeight="620">
-<Grid RowDefinitions="Auto,*,Auto" Margin="20" RowSpacing="14">
- <TextBlock Text="NFSMountManager" FontSize="28" FontWeight="SemiBold" />
- <TabControl Grid.Row="1">
-  <TabItem Header="Mounts"><Grid RowDefinitions="Auto,*" RowSpacing="10"><Button Content="Refresh" Command="{Binding RefreshCommand}" HorizontalAlignment="Left"/><ListBox Grid.Row="1" ItemsSource="{Binding Mounts}"><ListBox.ItemTemplate><DataTemplate><Border Padding="12" Margin="0,4" BorderThickness="1" CornerRadius="6"><Grid ColumnDefinitions="2*,2*,Auto" RowDefinitions="Auto,Auto"><TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold"/><TextBlock Grid.Row="1" Text="{Binding VisiblePath}" Opacity="0.7"/><StackPanel Grid.Column="2" Grid.RowSpan="2" Orientation="Horizontal" Spacing="6"><Button Content="Start" Command="{Binding $parent[Window].DataContext.StartCommand}" CommandParameter="{Binding}"/><Button Content="Stop" Command="{Binding $parent[Window].DataContext.StopCommand}" CommandParameter="{Binding}"/><Button Content="Enable" Command="{Binding $parent[Window].DataContext.EnableCommand}" CommandParameter="{Binding}"/><Button Content="Disable" Command="{Binding $parent[Window].DataContext.DisableCommand}" CommandParameter="{Binding}"/></StackPanel></Grid></Border></DataTemplate></ListBox.ItemTemplate></ListBox></Grid></TabItem>
-  <TabItem Header="New mount"><ScrollViewer><StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left"><TextBlock Text="Remote NFS directory"/><TextBox Text="{Binding Remote}" Watermark="192.168.1.2:/volume1/StoredFiles"/><TextBlock Text="Local share name"/><TextBox Text="{Binding ShareName}" Watermark="MyFiles"/><CheckBox Content="Use bindfs for user/group mappings" IsChecked="{Binding UseBindFs}"/><TextBlock Text="Advanced: disable bindfs only when local and server numeric IDs match exactly." Opacity="0.7"/><Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8"><StackPanel><TextBlock Text="Local UID"/><NumericUpDown Value="{Binding LocalUid}"/></StackPanel><StackPanel Grid.Column="1"><TextBlock Text="Local GID"/><NumericUpDown Value="{Binding LocalGid}"/></StackPanel><StackPanel Grid.Column="2"><TextBlock Text="Remote UID"/><NumericUpDown Value="{Binding RemoteUid}"/></StackPanel><StackPanel Grid.Column="3"><TextBlock Text="Remote GID"/><NumericUpDown Value="{Binding RemoteGid}"/></StackPanel></Grid><Button Content="Try to detect remote IDs" Command="{Binding DetectRemoteIdentityCommand}" HorizontalAlignment="Left"/><TextBlock Text="{Binding RemoteIdentityWarning}" TextWrapping="Wrap"/><Button Content="Add mount" Command="{Binding AddMountCommand}" HorizontalAlignment="Left" Classes="accent"/></StackPanel></ScrollViewer></TabItem>
-  <TabItem Header="Settings"><StackPanel Spacing="10" MaxWidth="720" HorizontalAlignment="Left"><TextBlock Text="Raw NFS mount location"/><TextBox Text="{Binding RawMountRoot}"/><TextBlock Text="User-facing mount location"/><TextBox Text="{Binding VisibleMountRoot}"/><TextBlock Text="Idle timeout (seconds)"/><NumericUpDown Value="{Binding TimeoutIdleSeconds}" Minimum="0"/></StackPanel></TabItem>
- </TabControl>
- <TextBlock Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap"/>
-</Grid></Window>
+<Window
+    x:Class="NFSMountManager.App.Views.MainWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:NFSMountManager.App.ViewModels"
+    Title="NFSMountManager"
+    Width="1060"
+    Height="760"
+    MinWidth="850"
+    MinHeight="620"
+    x:DataType="vm:MainWindowViewModel">
+    <Grid
+        Margin="20"
+        RowDefinitions="Auto,*,Auto"
+        RowSpacing="14">
+        <TextBlock
+            FontSize="28"
+            FontWeight="SemiBold"
+            Text="NFSMountManager" />
+        <TabControl Grid.Row="1">
+            <TabItem Header="Mounts">
+                <Grid RowDefinitions="Auto,*" RowSpacing="10">
+                    <Button
+                        HorizontalAlignment="Left"
+                        Command="{Binding RefreshCommand}"
+                        Content="Refresh" />
+                    <ListBox Grid.Row="1" ItemsSource="{Binding Mounts}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border
+                                    Margin="0,4"
+                                    Padding="12"
+                                    BorderThickness="1"
+                                    CornerRadius="6">
+                                    <Grid ColumnDefinitions="2*,2*,Auto" RowDefinitions="Auto,Auto">
+                                        <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
+                                        <TextBlock
+                                            Grid.Row="1"
+                                            Opacity="0.7"
+                                            Text="{Binding VisiblePath}" />
+                                        <StackPanel
+                                            Grid.RowSpan="2"
+                                            Grid.Column="2"
+                                            Orientation="Horizontal"
+                                            Spacing="6">
+                                            <Button
+                                                Command="{Binding $parent[Window].DataContext.StartCommand}"
+                                                CommandParameter="{Binding}"
+                                                Content="Start" />
+                                            <Button
+                                                Command="{Binding $parent[Window].DataContext.StopCommand}"
+                                                CommandParameter="{Binding}"
+                                                Content="Stop" />
+                                            <Button
+                                                Command="{Binding $parent[Window].DataContext.EnableCommand}"
+                                                CommandParameter="{Binding}"
+                                                Content="Enable" />
+                                            <Button
+                                                Command="{Binding $parent[Window].DataContext.DisableCommand}"
+                                                CommandParameter="{Binding}"
+                                                Content="Disable" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+            <TabItem Header="New mount">
+                <ScrollViewer>
+                    <StackPanel
+                        MaxWidth="720"
+                        HorizontalAlignment="Left"
+                        Spacing="10">
+                        <TextBlock Text="Remote NFS directory" />
+                        <TextBox Text="{Binding Remote}" PlaceholderText="192.168.1.2:/volume1/StoredFiles" />
+                        <TextBlock Text="Local share name" />
+                        <TextBox Text="{Binding ShareName}" PlaceholderText="MyFiles" />
+                        <CheckBox Content="Use bindfs for user/group mappings" IsChecked="{Binding UseBindFs}" />
+                        <TextBlock Opacity="0.7" Text="Advanced: disable bindfs only when local and server numeric IDs match exactly." />
+                        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                            <StackPanel>
+                                <TextBlock Text="Local UID" />
+                                <NumericUpDown Value="{Binding LocalUid}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Local GID" />
+                                <NumericUpDown Value="{Binding LocalGid}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Remote UID" />
+                                <NumericUpDown Value="{Binding RemoteUid}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3">
+                                <TextBlock Text="Remote GID" />
+                                <NumericUpDown Value="{Binding RemoteGid}" />
+                            </StackPanel>
+                        </Grid>
+                        <Button
+                            HorizontalAlignment="Left"
+                            Command="{Binding DetectRemoteIdentityCommand}"
+                            Content="Try to detect remote IDs" />
+                        <TextBlock Text="{Binding RemoteIdentityWarning}" TextWrapping="Wrap" />
+                        <Button
+                            HorizontalAlignment="Left"
+                            Classes="accent"
+                            Command="{Binding AddMountCommand}"
+                            Content="Add mount" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Settings">
+                <StackPanel
+                    MaxWidth="720"
+                    HorizontalAlignment="Left"
+                    Spacing="10">
+                    <TextBlock Text="Raw NFS mount location" />
+                    <TextBox Text="{Binding RawMountRoot}" />
+                    <TextBlock Text="User-facing mount location" />
+                    <TextBox Text="{Binding VisibleMountRoot}" />
+                    <TextBlock Text="Idle timeout (seconds)" />
+                    <NumericUpDown Minimum="0" Value="{Binding TimeoutIdleSeconds}" />
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+        <TextBlock
+            Grid.Row="2"
+            Text="{Binding Status}"
+            TextWrapping="Wrap" />
+    </Grid>
+</Window>

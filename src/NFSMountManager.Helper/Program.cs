@@ -3,7 +3,7 @@ using NFSMountManager.Application;
 using NFSMountManager.Domain;
 using NFSMountManager.Infrastructure;
 
-static async Task<int> Main(string[] args)
+static async Task<int> RunAsync(string[] args)
 {
     HelperResponse response;
     try
@@ -63,4 +63,4 @@ static void AtomicWrite(string destination,string content)
 }
 static void EnsureSuccess(ProcessResult result){if(result.ExitCode!=0)throw new InvalidOperationException(string.IsNullOrWhiteSpace(result.Error)?result.Output:result.Error);}
 
-return await Main(args);
+return await RunAsync(args);
