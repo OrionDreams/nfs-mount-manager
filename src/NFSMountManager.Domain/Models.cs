@@ -41,3 +41,14 @@ public sealed record MountPlan(IReadOnlyList<GeneratedUnit> Units, IReadOnlyList
 
 public sealed record HelperRequest(string Operation, CreateMountRequest? Create = null, string? UnitName = null);
 public sealed record HelperResponse(bool Success, string Message, IReadOnlyList<string>? Details = null);
+
+public static class HelperOperations
+{
+    public const string Create = "create";
+    public const string Start = "start";
+    public const string Stop = "stop";
+    public const string Enable = "enable";
+    public const string Disable = "disable";
+
+    public static bool IsUnitAction(string? operation) => operation is Start or Stop or Enable or Disable;
+}

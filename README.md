@@ -18,11 +18,17 @@ The GUI never writes `/etc/systemd/system` directly. It sends a JSON request to 
 Requires .NET 10 SDK and Avalonia 12.
 
 ```bash
-dotnet restore
-dotnet build -c Release
-dotnet test -c Release
+dotnet restore NFSMountManager.slnx
+dotnet build NFSMountManager.slnx -c Release
+dotnet test NFSMountManager.slnx -c Release
 dotnet run --project src/NFSMountManager.App
 ```
+
+If restore or build reports intermediate-file contention, retry serially with
+`-m:1 --disable-parallel`.
+
+The Linux configuration is stored below `$XDG_CONFIG_HOME/NFSMountManager` when
+`XDG_CONFIG_HOME` is absolute, or below `~/.config/NFSMountManager` otherwise.
 
 ## Install on Arch/CachyOS
 

@@ -5,52 +5,156 @@ namespace NFSMountManager.Infrastructure;
 
 public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscoveryService
 {
-    private const string Root="/etc/systemd/system";
-    public async Task<IReadOnlyList<DiscoveredMount>> DiscoverAsync(CancellationToken ct=default)
+    private const string SystemdUnitDirectory = "/etc/systemd/system";
+
+    public async Task<IReadOnlyList<DiscoveredMount>> DiscoverAsync(CancellationToken ct = default)
     {
-        if(!Directory.Exists(Root)) return [];
-        var files=Directory.EnumerateFiles(Root,"*.mount").Concat(Directory.EnumerateFiles(Root,"*.automount"));
-        var parsed=files.Select(Parse).Where(x=>x is not null).Cast<ParsedUnit>().ToList();
-        var list=new List<DiscoveredMount>();
-        foreach(var m in parsed.Where(x=>x.Kind=="mount" && x.Where is not null))
+        var files = EnumerateUnitFiles();
+        var parsed = files
+            .Select(ParseSafely)
+            .Where(unit => unit is not null)
+            .Cast<ParsedUnit>()
+            .ToList();
+
+        var mounts = new List<DiscoveredMount>();
+        foreach (var mount in parsed.Where(IsSupportedMount))
         {
-            var auto=parsed.FirstOrDefault(x=>x.Kind=="automount" && x.Where==m.Where);
-            var bind=m.Type=="fuse.bindfs";
-            var raw=bind?parsed.FirstOrDefault(x=>x.Kind=="mount" && x.Where==m.What):null;
-            var rawAuto=raw is null?null:parsed.FirstOrDefault(x=>x.Kind=="automount" && x.Where==raw.Where);
-            var state=await StateAsync(m.Name,ct);
-            // list.Add(new(Path.GetFileName(m.Where),m.Where!,bind?m.What:null,bind?raw?.What:m.What,bind,m.Managed,m.Name,auto?.Name,raw?.Name,rawAuto?.Name,state));
-            var visiblePath = m.Where!;
+            ct.ThrowIfCancellationRequested();
+
+            var automount = parsed.FirstOrDefault(unit =>
+                unit.Kind == UnitKind.Automount && string.Equals(unit.Where, mount.Where, StringComparison.Ordinal));
+            var usesBindFs = string.Equals(mount.Type, "fuse.bindfs", StringComparison.Ordinal);
+            var rawMount = usesBindFs
+                ? parsed.FirstOrDefault(unit =>
+                    unit.Kind == UnitKind.Mount && string.Equals(unit.Where, mount.What, StringComparison.Ordinal))
+                : null;
+            var rawAutomount = rawMount is null
+                ? null
+                : parsed.FirstOrDefault(unit =>
+                    unit.Kind == UnitKind.Automount && string.Equals(unit.Where, rawMount.Where, StringComparison.Ordinal));
+            var state = await ReadStateAsync(mount.Name, ct);
+            var visiblePath = mount.Where!;
             var displayName = Path.GetFileName(visiblePath) ?? visiblePath;
 
-            list.Add(new(
+            mounts.Add(new DiscoveredMount(
                 displayName,
                 visiblePath,
-                bind ? m.What : null,
-                bind ? raw?.What : m.What,
-                bind,
-                m.Managed,
-                m.Name,
-                auto?.Name,
-                raw?.Name,
-                rawAuto?.Name,
+                usesBindFs ? rawMount?.Where : null,
+                usesBindFs ? rawMount?.What : mount.What,
+                usesBindFs,
+                mount.Managed,
+                mount.Name,
+                automount?.Name,
+                rawMount?.Name,
+                rawAutomount?.Name,
                 state));
         }
-        return list.OrderBy(x=>x.DisplayName,StringComparer.OrdinalIgnoreCase).ToList();
+
+        return mounts
+            .OrderBy(mount => mount.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
-    private async Task<UnitState?> StateAsync(string name,CancellationToken ct)
+    private static IReadOnlyList<string> EnumerateUnitFiles()
     {
-        var r=await runner.RunAsync("systemctl",["show",name,"--property=ActiveState,SubState,UnitFileState","--value"],ct);
-        if(r.ExitCode!=0)return null; var p=r.Output.Split('\n',StringSplitOptions.RemoveEmptyEntries);
-        return p.Length>=3?new(name,p[0],p[1],p[2]):null;
+        if (!Directory.Exists(SystemdUnitDirectory)) return [];
+
+        try
+        {
+            return Directory.EnumerateFiles(SystemdUnitDirectory, "*.mount")
+                .Concat(Directory.EnumerateFiles(SystemdUnitDirectory, "*.automount"))
+                .ToArray();
+        }
+        catch (IOException)
+        {
+            return [];
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
-    private static ParsedUnit? Parse(string file)
+    private async Task<UnitState?> ReadStateAsync(string name, CancellationToken ct)
     {
-        var lines=File.ReadAllLines(file); string? section=null,what=null,where=null,type=null;
-        foreach(var raw in lines){var line=raw.Trim(); if(line.StartsWith('[')){section=line;continue;} var idx=line.IndexOf('='); if(idx<1)continue; var k=line[..idx];var v=line[(idx+1)..]; if(section=="[Mount]"){if(k=="What")what=v;if(k=="Where")where=v;if(k=="Type")type=v;} if(section=="[Automount]"&&k=="Where")where=v;}
-        return new(Path.GetFileName(file),file.EndsWith(".automount")?"automount":"mount",what,where,type,lines.Any(x=>x.Contains("Managed-By=NFSMountManager",StringComparison.Ordinal)));
+        var result = await runner.RunAsync(
+            "systemctl",
+            ["show", name, "--property=ActiveState,SubState,UnitFileState", "--value"],
+            ct);
+        if (result.ExitCode != 0) return null;
+
+        var values = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return values.Length >= 3 ? new UnitState(name, values[0], values[1], values[2]) : null;
     }
-    private sealed record ParsedUnit(string Name,string Kind,string? What,string? Where,string? Type,bool Managed);
+
+    private static bool IsSupportedMount(ParsedUnit unit) =>
+        unit.Kind == UnitKind.Mount
+        && !string.IsNullOrWhiteSpace(unit.Where)
+        && unit.Type is "nfs" or "fuse.bindfs";
+
+    private static ParsedUnit? ParseSafely(string file)
+    {
+        try
+        {
+            return Parse(file);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static ParsedUnit Parse(string file)
+    {
+        var lines = File.ReadAllLines(file);
+        var section = string.Empty;
+        string? what = null;
+        string? where = null;
+        string? type = null;
+
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith(';')) continue;
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                section = line;
+                continue;
+            }
+
+            var separator = line.IndexOf('=');
+            if (separator < 1) continue;
+
+            var key = line[..separator];
+            var value = line[(separator + 1)..];
+            if (section == "[Mount]")
+            {
+                if (key == "What") what = value;
+                if (key == "Where") where = value;
+                if (key == "Type") type = value;
+            }
+            else if (section == "[Automount]" && key == "Where")
+            {
+                where = value;
+            }
+        }
+
+        var kind = file.EndsWith(".automount", StringComparison.OrdinalIgnoreCase)
+            ? UnitKind.Automount
+            : UnitKind.Mount;
+        var managed = lines.Any(line => line.Contains("Managed-By=NFSMountManager", StringComparison.Ordinal));
+        return new(Path.GetFileName(file), kind, what, where, type, managed);
+    }
+
+    private enum UnitKind
+    {
+        Mount,
+        Automount
+    }
+
+    private sealed record ParsedUnit(string Name, UnitKind Kind, string? What, string? Where, string? Type, bool Managed);
 }

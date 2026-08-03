@@ -12,8 +12,11 @@ sha256sums=('SKIP')
 
 build() {
   cd "$pkgname"
-  dotnet publish src/NFSMountManager.App -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out/app
-  dotnet publish src/NFSMountManager.Helper -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out/helper
+  dotnet restore NFSMountManager.slnx -m:1 --disable-parallel
+  dotnet publish src/NFSMountManager.App/NFSMountManager.App.csproj -c Release -r linux-x64 --self-contained true \
+    -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:PublishTrimmed=true -o out/app
+  dotnet publish src/NFSMountManager.Helper/NFSMountManager.Helper.csproj -c Release -r linux-x64 --self-contained true \
+    -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:PublishTrimmed=true -o out/helper
 }
 package() {
   cd "$pkgname"

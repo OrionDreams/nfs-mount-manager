@@ -4,13 +4,14 @@ This file records the current implementation checkpoint for maintainers and codi
 
 ## Checkpoint — 2026-08-04
 
-- The .NET 10 solution builds in Release after resolving initial syntax, nullable-analysis, xUnit import, entry-point, and Avalonia namespace issues.
+- The .NET 10 solution builds in Release with zero warnings and the test suite passes after the architecture refactor checkpoint.
 - The Avalonia build previously reported `AVLN5001` for `TextBox.Watermark`; the current AXAML uses `PlaceholderText`.
 - The repository contains the two architecture notes supplied by the project owner:
   - [`CSHARP-DOTNET-AVALONIA-MVVM.md`](./CSHARP-DOTNET-AVALONIA-MVVM.md)
   - [`CSHARP-DOTNET-RUST-FFI-EXTENSION.MD`](./CSHARP-DOTNET-RUST-FFI-EXTENSION.MD)
 - The Rust FFI note is architectural guidance only at this checkpoint. No Rust crate, `Cargo.toml`, native library, or Rust/.NET build wiring is currently present in the repository.
 - Root developer instructions have now been added in [`AGENTS.md`](./AGENTS.md) and [`DEVELOPERS.md`](./DEVELOPERS.md).
+- The application is still intentionally Linux-first and currently publishes `linux-x64` single-file, self-contained App and Helper artifacts.
 
 ## Current implementation
 
@@ -27,6 +28,14 @@ Implemented in the prototype:
 - privileged helper invocation through `pkexec`;
 - Arch packaging, desktop entry, and polkit policy scaffolding;
 - validation tests and unit-plan/application test coverage currently present in the solution.
+
+Refactoring completed at this checkpoint:
+
+- domain validation rejects control-character injection, invalid NFS sources, invalid modes, and bindfs path collisions;
+- plan generation validates escaped unit names and escapes systemd percent values;
+- infrastructure uses XDG configuration paths, atomic settings writes, defensive process execution, and tolerant systemd discovery;
+- the helper revalidates deserialized requests, rejects unsafe paths and symlinks, refuses unmanaged overwrites, and rolls back partial unit-file updates;
+- the Avalonia composition root uses a dedicated DI registration module and the ViewModel handles async failures and UI-thread collection updates explicitly.
 
 ## Explicitly out of scope for the current prototype
 
