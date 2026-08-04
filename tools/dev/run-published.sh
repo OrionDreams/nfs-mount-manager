@@ -4,5 +4,5 @@
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 OUT="$ROOT/artifacts/local/linux-x64"
 
-NFSMOUNTMANAGER_HELPER_PATH="$OUT/helper/nfsmountmanager-helper" \
-  "$OUT/app/nfsmountmanager"
+NFS_MOUNT_MANAGER_HELPER_PATH="$OUT/helper/nfs-mount-manager-helper" \
+  "$OUT/app/nfs-mount-manager"

@@ -27,9 +27,10 @@ dotnet run --project src/NFSMountManager.App
 If restore or build reports intermediate-file contention, retry serially with
 `-m:1 --disable-parallel`.
 
-For development, `tools/dev.sh` sets `NFSMOUNTMANAGER_HELPER_PATH` to the
+For development, `tools/dev.sh` sets `NFS_MOUNT_MANAGER_HELPER_PATH` to the
 built helper. The application uses that path when it exists, otherwise it
-looks for `nfsmountmanager-helper` in the current directory.
+looks for the installed helper at `/usr/libexec/nfs-mount-manager-helper` and
+then for `nfs-mount-manager-helper` in the current directory.
 
 The Linux configuration is stored below `$XDG_CONFIG_HOME/NFSMountManager` when
 `XDG_CONFIG_HOME` is absolute, or below `~/.config/NFSMountManager` otherwise.

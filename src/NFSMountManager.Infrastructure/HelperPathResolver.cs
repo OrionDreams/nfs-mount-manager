@@ -2,11 +2,14 @@ namespace NFSMountManager.Infrastructure;
 
 public static class HelperPathResolver
 {
-    public const string EnvironmentVariableName = "NFSMOUNTMANAGER_HELPER_PATH";
-    public const string HelperFileName = "nfsmountmanager-helper";
+    public const string EnvironmentVariableName = "NFS_MOUNT_MANAGER_HELPER_PATH";
+    public const string LegacyEnvironmentVariableName = "NFSMOUNTMANAGER_HELPER_PATH";
+    public const string HelperFileName = "nfs-mount-manager-helper";
+    public const string InstalledHelperPath = "/usr/libexec/nfs-mount-manager-helper";
 
     public static string Resolve() => Resolve(
-        Environment.GetEnvironmentVariable(EnvironmentVariableName),
+        Environment.GetEnvironmentVariable(EnvironmentVariableName)
+            ?? Environment.GetEnvironmentVariable(LegacyEnvironmentVariableName),
         Environment.CurrentDirectory);
 
     public static string Resolve(string? configuredPath, string currentDirectory)
@@ -14,6 +17,7 @@ public static class HelperPathResolver
         ArgumentException.ThrowIfNullOrWhiteSpace(currentDirectory);
 
         if (IsFile(configuredPath)) return Path.GetFullPath(configuredPath!);
+        if (IsFile(InstalledHelperPath)) return InstalledHelperPath;
 
         var currentDirectoryPath = Path.Combine(currentDirectory, HelperFileName);
         return Path.GetFullPath(currentDirectoryPath);

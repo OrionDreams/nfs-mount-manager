@@ -1,3 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup><ProjectReference Include="../NFSMountManager.Domain/NFSMountManager.Domain.csproj" /></ItemGroup>
+  <PropertyGroup>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 OrionDreams</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NFSMountManager.Domain/NFSMountManager.Domain.csproj" />
+  </ItemGroup>
 </Project>

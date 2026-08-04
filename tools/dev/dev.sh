@@ -13,9 +13,9 @@ HELPER="$ROOT/src/NFSMountManager.Helper"
 dotnet build "$ROOT/NFSMountManager.slnx" \
   -c "$CONFIGURATION"
 
-HELPER_BIN="$HELPER/bin/$CONFIGURATION/net10.0/linux-x64/nfsmountmanager-helper"
+HELPER_BIN="$HELPER/bin/$CONFIGURATION/net10.0/nfs-mount-manager-helper"
 
-export NFSMOUNTMANAGER_HELPER_PATH="$HELPER_BIN"
+export NFS_MOUNT_MANAGER_HELPER_PATH="$HELPER_BIN"
 
 exec dotnet run \
   --project "$APP" \

@@ -36,13 +36,13 @@ Refactoring completed at this checkpoint:
 - plan generation validates escaped unit names and escapes systemd percent values;
 - infrastructure uses XDG configuration paths, atomic settings writes, defensive process execution, and tolerant systemd discovery;
 - the helper revalidates deserialized requests, rejects unsafe paths and symlinks, refuses unmanaged overwrites, and rolls back partial unit-file updates;
-- the unprivileged client resolves the helper from `NFSMOUNTMANAGER_HELPER_PATH`, falling back to the current directory;
+- the unprivileged client resolves the helper from `NFS_MOUNT_MANAGER_HELPER_PATH`, accepts the legacy `NFSMOUNTMANAGER_HELPER_PATH`, then checks `/usr/libexec/nfs-mount-manager-helper` and the current directory;
 - the Avalonia composition root uses a dedicated DI registration module and the ViewModel handles async failures and UI-thread collection updates explicitly.
 
 ## Current mount-creation workflow
 
-- The unprivileged app writes every generated unit to a unique directory under `~/.nfsmountmanager` before invoking the helper. These staged files are retained when creation fails so the exact generated content can be inspected.
-- Before touching `/etc/systemd/system`, the privileged helper performs a temporary preflight under `/tmp/nfsmountmanager/<unique-id>`: it mounts the NFS export and, for bindfs plans, the bindfs layer as well. Successful preflight mounts are unmounted and cleaned up before continuing.
+- The unprivileged app writes every generated unit to a unique directory under `~/.nfs-mount-manager` before invoking the helper. These staged files are retained when creation fails so the exact generated content can be inspected.
+- Before touching `/etc/systemd/system`, the privileged helper performs a temporary preflight under `/tmp/nfs-mount-manager/<unique-id>`: it mounts the NFS export and, for bindfs plans, the bindfs layer as well. Successful preflight mounts are unmounted and cleaned up before continuing.
 - The helper then copies only the planned unit files atomically, runs `systemd-analyze verify`, runs `systemctl daemon-reload`, verifies again, and explicitly enables/starts the raw NFS automount before the bindfs automount. Failures disable attempted automounts, restore/remove the planned unit files, and reload systemd.
 - Bindfs unit generation uses `DefaultDependencies=no`; the bindfs mount binds to the raw NFS mount with `BindsTo=` and explicit shutdown ordering, while the bindfs automount has the explicit raw-mount dependency. NFS network ordering remains on the `.mount` unit rather than the `.automount` unit.
 - NFS and systemd failures are augmented with mount-unit status details. The Avalonia UI presents these messages in a read-only, copyable text box and includes the staging directory path.

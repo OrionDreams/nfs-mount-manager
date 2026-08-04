@@ -310,7 +310,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         return Path.Combine(
             home,
-            ".nfsmountmanager",
+            ".nfs-mount-manager",
             "deleted",
             $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}");
     }
@@ -321,7 +321,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(home) || !Path.IsPathFullyQualified(home))
             throw new InvalidOperationException("Unable to determine the current user's home directory.");
 
-        var root = Path.Combine(home, ".nfsmountmanager");
+        var root = Path.Combine(home, ".nfs-mount-manager");
         var rootInfo = new DirectoryInfo(root);
         if (rootInfo.Exists && rootInfo.LinkTarget is not null)
             throw new IOException($"Refusing to use symlinked staging directory '{root}'.");

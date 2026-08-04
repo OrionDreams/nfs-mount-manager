@@ -8,7 +8,7 @@ namespace NFSMountManager.Helper;
 public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlanBuilder planBuilder)
 {
     private const string UnitDirectory = "/etc/systemd/system";
-    private const string PreflightDirectory = "/tmp/nfsmountmanager";
+    private const string PreflightDirectory = "/tmp/nfs-mount-manager";
     private const string ManagedMarker = "Managed-By=NFSMountManager";
 
     public async Task<HelperResponse> ExecuteAsync(HelperRequest request, CancellationToken ct = default)
@@ -434,8 +434,8 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         if (deleted is null
             || root is null
             || !string.Equals(deleted.Name, "deleted", StringComparison.Ordinal)
-            || !string.Equals(root.Name, ".nfsmountmanager", StringComparison.Ordinal))
-            throw new UnauthorizedAccessException("Delete archives must be below ~/.nfsmountmanager/deleted.");
+            || !string.Equals(root.Name, ".nfs-mount-manager", StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("Delete archives must be below ~/.nfs-mount-manager/deleted.");
 
         foreach (var existing in new[] { directory, deleted, root })
         {
@@ -533,9 +533,9 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
 
         var parent = directory.Parent;
         if (parent is null
-            || !string.Equals(parent.Name, ".nfsmountmanager", StringComparison.Ordinal)
+            || !string.Equals(parent.Name, ".nfs-mount-manager", StringComparison.Ordinal)
             || parent.LinkTarget is not null)
-            throw new UnauthorizedAccessException("The staging directory must be below ~/.nfsmountmanager.");
+            throw new UnauthorizedAccessException("The staging directory must be below ~/.nfs-mount-manager.");
 
         var staged = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var unit in expected)

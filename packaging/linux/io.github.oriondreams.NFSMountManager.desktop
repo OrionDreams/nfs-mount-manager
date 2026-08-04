@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=NFSMountManager
 Comment=Manage systemd NFS mounts
-Exec=nfsmountmanager
-Icon=io.github.nfsmountmanager
+Exec=nfs-mount-manager
+Icon=io.github.oriondreams.NFSMountManager
 Terminal=false
 Type=Application
 Categories=System;Filesystem;

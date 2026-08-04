@@ -5,10 +5,10 @@
       "name": "NFSMountManager",
       "type": "coreclr",
       "request": "launch",
-      "program": "${workspaceFolder}/src/NFSMountManager.App/bin/Debug/net10.0/nfsmountmanager",
+      "program": "${workspaceFolder}/src/NFSMountManager.App/bin/Debug/net10.0/nfs-mount-manager",
       "cwd": "${workspaceFolder}",
       "env": {
-        "NFSMOUNTMANAGER_HELPER_PATH": "${workspaceFolder}/src/NFSMountManager.Helper/bin/Debug/net10.0/nfsmountmanager-helper"
+        "NFS_MOUNT_MANAGER_HELPER_PATH": "${workspaceFolder}/src/NFSMountManager.Helper/bin/Debug/net10.0/nfs-mount-manager-helper"
       },
       "preLaunchTask": "build"
     }

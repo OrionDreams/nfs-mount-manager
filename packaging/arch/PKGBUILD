@@ -1,28 +1,44 @@
-pkgname=nfsmountmanager-git
+pkgname=nfs-mount-manager-git
 pkgver=0.1.0
 pkgrel=1
 pkgdesc='GUI for systemd NFS mount and bindfs mapping management'
 arch=('x86_64')
-url='https://github.com/OWNER/NFSMountManager'
-license=('Apache-2.0')
+url='https://github.com/OrionDreams/nfs-mount-manager'
+license=('MIT')
 depends=('bindfs' 'nfs-utils' 'polkit' 'systemd')
-makedepends=('dotnet-sdk')
+makedepends=('git' 'dotnet-sdk')
+provides=('nfs-mount-manager')
+conflicts=('nfs-mount-manager')
 source=("$pkgname::git+$url.git")
 sha256sums=('SKIP')
 
 build() {
   cd "$pkgname"
   dotnet restore NFSMountManager.slnx -m:1 --disable-parallel
-  dotnet publish src/NFSMountManager.App/NFSMountManager.App.csproj -c Release -r linux-x64 --self-contained true \
-    -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:PublishTrimmed=true -o out/app
-  dotnet publish src/NFSMountManager.Helper/NFSMountManager.Helper.csproj -c Release -r linux-x64 --self-contained true \
-    -p:PublishSingleFile=true -p:PublishReadyToRun=true -p:PublishTrimmed=true -o out/helper
+  dotnet publish src/NFSMountManager.App/NFSMountManager.App.csproj \
+    -c Release \
+    -r linux-x64 \
+    --self-contained true \
+    -p:PublishSingleFile=false \
+    -p:PublishTrimmed=false \
+    -p:PublishAot=false \
+    -p:DebugType=none \
+    -p:DebugSymbols=false \
+    -o out/app
+  dotnet publish src/NFSMountManager.Helper/NFSMountManager.Helper.csproj \
+    -c Release \
+    -r linux-x64 \
+    --self-contained true \
+    -p:PublishAot=true \
+    -p:DebugType=none \
+    -p:DebugSymbols=false \
+    -o out/helper
 }
 package() {
   cd "$pkgname"
-  install -Dm755 out/app/nfsmountmanager "$pkgdir/usr/bin/nfsmountmanager"
-  install -Dm755 out/helper/nfsmountmanager-helper "$pkgdir/usr/libexec/nfsmountmanager-helper"
-  install -Dm644 packaging/polkit/io.github.nfsmountmanager.policy "$pkgdir/usr/share/polkit-1/actions/io.github.nfsmountmanager.policy"
-  install -Dm644 packaging/desktop/io.github.nfsmountmanager.desktop "$pkgdir/usr/share/applications/io.github.nfsmountmanager.desktop"
-  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm755 out/app/nfs-mount-manager "$pkgdir/usr/bin/nfs-mount-manager"
+  install -Dm755 out/helper/nfs-mount-manager-helper "$pkgdir/usr/libexec/nfs-mount-manager-helper"
+  install -Dm644 packaging/polkit/io.github.oriondreams.NFSMountManager.policy "$pkgdir/usr/share/polkit-1/actions/io.github.oriondreams.NFSMountManager.policy"
+  install -Dm644 packaging/linux/io.github.oriondreams.NFSMountManager.desktop "$pkgdir/usr/share/applications/io.github.oriondreams.NFSMountManager.desktop"
+  install -Dm644 LICENSE.md "$pkgdir/usr/share/licenses/$pkgname/LICENSE.md"
 }

@@ -1,16 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <AssemblyName>nfsmountmanager</AssemblyName>
+    <AssemblyName>nfs-mount-manager</AssemblyName>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 OrionDreams</Copyright>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <PublishSingleFile>true</PublishSingleFile>
-    <PublishReadyToRun>true</PublishReadyToRun>
-    <SelfContained>true</SelfContained>
-    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
-    <PublishTrimmed>true</PublishTrimmed>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" /><PackageReference Include="Avalonia.Desktop" /><PackageReference Include="Avalonia.Themes.Fluent" /><PackageReference Include="Avalonia.Fonts.Inter" /><PackageReference Include="CommunityToolkit.Mvvm" /><PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-    <ProjectReference Include="../NFSMountManager.Application/NFSMountManager.Application.csproj" /><ProjectReference Include="../NFSMountManager.Domain/NFSMountManager.Domain.csproj" /><ProjectReference Include="../NFSMountManager.Infrastructure/NFSMountManager.Infrastructure.csproj" />
+    <PackageReference Include="Avalonia" /><PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <ProjectReference Include="../NFSMountManager.Application/NFSMountManager.Application.csproj" />
+    <ProjectReference Include="../NFSMountManager.Domain/NFSMountManager.Domain.csproj" />
+    <ProjectReference Include="../NFSMountManager.Infrastructure/NFSMountManager.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
