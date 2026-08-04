@@ -31,7 +31,13 @@ public sealed record DiscoveredMount(
     string? AutomountUnit,
     string? RawMountUnit,
     string? RawAutomountUnit,
-    UnitState? State);
+    UnitState? State)
+{
+    public IReadOnlyList<string> ManagedUnitFiles =>
+        new[] { MountUnit, AutomountUnit, RawMountUnit, RawAutomountUnit }
+            .OfType<string>()
+            .ToArray();
+}
 
 public sealed record RemoteIdentitySuggestion(uint Uid, uint Gid, string SourcePath, string Warning);
 

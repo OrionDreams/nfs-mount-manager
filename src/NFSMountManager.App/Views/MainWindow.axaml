@@ -11,6 +11,7 @@
     MinHeight="620"
     x:DataType="vm:MainWindowViewModel">
     <Grid
+        Grid.IsSharedSizeScope="True"
         Margin="20"
         RowDefinitions="Auto,*,Auto,Auto"
         RowSpacing="14">
@@ -33,14 +34,41 @@
                                     Padding="12"
                                     BorderThickness="1"
                                     CornerRadius="6">
-                                    <Grid ColumnDefinitions="2*,2*,Auto" RowDefinitions="Auto,Auto">
-                                        <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
-                                        <TextBlock
-                                            Grid.Row="1"
-                                            Opacity="0.7"
-                                            Text="{Binding VisiblePath}" />
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition
+                                                MaxWidth="360"
+                                                SharedSizeGroup="MountDetails"
+                                                Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Text="{Binding DisplayName}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Opacity="0.7"
+                                                Text="{Binding VisiblePath}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Expander
+                                            Grid.Column="1"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Stretch"
+                                            Padding="8,4"
+                                            VerticalAlignment="Center"
+                                            Header="See Managed files">
+                                            <ItemsControl ItemsSource="{Binding ManagedUnitFiles}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Expander>
                                         <StackPanel
-                                            Grid.RowSpan="2"
                                             Grid.Column="2"
                                             Orientation="Horizontal"
                                             Spacing="6">
