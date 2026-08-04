@@ -195,8 +195,10 @@ public partial class MainWindowViewModel : ObservableObject
                 return;
             }
 
-            Status = response.Message;
             await RefreshCoreAsync();
+            Status = operation == HelperOperations.Restart
+                ? $"{response.Message} If an open directory view is empty, press F5 to refresh it."
+                : response.Message;
         });
     }
 

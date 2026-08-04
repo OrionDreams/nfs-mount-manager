@@ -191,7 +191,15 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
                 ct);
         }
 
-        return new(true, $"{operation} completed for {unitNames.Count} unit(s).", unitNames);
+        var message = operation switch
+        {
+            HelperOperations.Restart => "Restart completed.",
+            HelperOperations.Stop => "Stop completed.",
+            HelperOperations.Enable => "Enable completed.",
+            HelperOperations.Disable => "Disable completed.",
+            _ => "Operation completed."
+        };
+        return new(true, message, unitNames);
     }
 
     private async Task EnableAutomountAsync(
