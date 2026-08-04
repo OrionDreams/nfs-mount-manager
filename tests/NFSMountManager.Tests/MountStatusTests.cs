@@ -1,0 +1,112 @@
+using NFSMountManager.Domain;
+using Xunit;
+
+namespace NFSMountManager.Tests;
+
+public sealed class MountStatusTests
+{
+    [Fact]
+    public void Reports_created_when_units_and_directories_are_present_but_disabled()
+    {
+        var mount = CreateDirectMount(
+            isCreated: true,
+            isMounted: false,
+            automountFileState: "disabled");
+
+        Assert.False(mount.IsActive);
+        Assert.False(mount.IsRunning);
+        Assert.Equal(MountStatus.Created, mount.Status);
+        Assert.Equal("Created", mount.StatusLabel);
+    }
+
+    [Fact]
+    public void Reports_active_when_the_direct_mount_automount_is_enabled()
+    {
+        var mount = CreateDirectMount(
+            isCreated: true,
+            isMounted: false,
+            automountFileState: "enabled");
+
+        Assert.True(mount.IsActive);
+        Assert.False(mount.IsRunning);
+        Assert.Equal(MountStatus.Active, mount.Status);
+    }
+
+    [Fact]
+    public void Reports_running_when_the_visible_mount_is_active()
+    {
+        var mount = CreateDirectMount(
+            isCreated: true,
+            isMounted: true,
+            automountFileState: "enabled");
+
+        Assert.True(mount.IsActive);
+        Assert.True(mount.IsRunning);
+        Assert.Equal(MountStatus.Running, mount.Status);
+    }
+
+    [Fact]
+    public void Requires_both_bindfs_automounts_to_be_enabled()
+    {
+        var mount = new DiscoveredMount(
+            "share",
+            "/mnt/share",
+            "/mnt/.raw/share",
+            "server:/export",
+            true,
+            true,
+            "mnt-share.mount",
+            "mnt-share.automount",
+            "mnt-raw-share.mount",
+            "mnt-raw-share.automount",
+            CreateMountState(isActive: false))
+        {
+            IsCreated = true,
+            AutomountStates =
+            [
+                CreateAutomountState("mnt-share.automount", "enabled"),
+                CreateAutomountState("mnt-raw-share.automount", "disabled")
+            ]
+        };
+
+        Assert.False(mount.IsActive);
+        Assert.Equal(MountStatus.Created, mount.Status);
+    }
+
+    [Fact]
+    public void Reports_not_created_when_required_files_or_directories_are_missing()
+    {
+        var mount = CreateDirectMount(
+            isCreated: false,
+            isMounted: false,
+            automountFileState: "enabled");
+
+        Assert.False(mount.IsActive);
+        Assert.Equal(MountStatus.NotCreated, mount.Status);
+        Assert.Equal("Not created", mount.StatusLabel);
+    }
+
+    private static DiscoveredMount CreateDirectMount(bool isCreated, bool isMounted, string automountFileState) =>
+        new(
+            "share",
+            "/mnt/share",
+            null,
+            "server:/export",
+            false,
+            true,
+            "mnt-share.mount",
+            "mnt-share.automount",
+            null,
+            null,
+            CreateMountState(isMounted))
+        {
+            IsCreated = isCreated,
+            AutomountStates = [CreateAutomountState("mnt-share.automount", automountFileState)]
+        };
+
+    private static UnitState CreateMountState(bool isActive) =>
+        new("mnt-share.mount", isActive ? "active" : "inactive", isActive ? "mounted" : "dead", "disabled");
+
+    private static UnitState CreateAutomountState(string name, string unitFileState) =>
+        new(name, "inactive", "dead", unitFileState);
+}

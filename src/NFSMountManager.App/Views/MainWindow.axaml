@@ -2,6 +2,7 @@
     x:Class="NFSMountManager.App.Views.MainWindow"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:NFSMountManager.App.Converters"
     xmlns:domain="using:NFSMountManager.Domain"
     xmlns:vm="using:NFSMountManager.App.ViewModels"
     Title="NFSMountManager"
@@ -10,6 +11,9 @@
     MinWidth="850"
     MinHeight="620"
     x:DataType="vm:MainWindowViewModel">
+    <Window.Resources>
+        <converters:MountStatusBrushConverter x:Key="MountStatusBrushConverter" />
+    </Window.Resources>
     <Grid
         Grid.IsSharedSizeScope="True"
         Margin="20"
@@ -52,6 +56,10 @@
                                                 Opacity="0.7"
                                                 Text="{Binding VisiblePath}"
                                                 TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Margin="0,4,0,0"
+                                                Foreground="{Binding Status, Converter={StaticResource MountStatusBrushConverter}}"
+                                                Text="{Binding StatusLabel}" />
                                         </StackPanel>
                                         <Expander
                                             Grid.Column="1"

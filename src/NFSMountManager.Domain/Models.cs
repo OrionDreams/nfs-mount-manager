@@ -6,6 +6,14 @@ public sealed record IdentityMapping(uint LocalUid, uint LocalGid, uint RemoteUi
 
 public enum MountMode { BindFsMapping, ExactServerIdentity }
 
+public enum MountStatus
+{
+    NotCreated,
+    Created,
+    Active,
+    Running
+}
+
 public sealed record CreateMountRequest(
     string Remote,
     string ShareName,
@@ -33,10 +41,42 @@ public sealed record DiscoveredMount(
     string? RawAutomountUnit,
     UnitState? State)
 {
+    public bool IsCreated { get; init; }
+
+    public IReadOnlyList<UnitState> AutomountStates { get; init; } = Array.Empty<UnitState>();
+
     public IReadOnlyList<string> ManagedUnitFiles =>
         new[] { MountUnit, AutomountUnit, RawMountUnit, RawAutomountUnit }
             .OfType<string>()
             .ToArray();
+
+    public bool IsActive =>
+        IsCreated
+        && ExpectedAutomountCount > 0
+        && AutomountStates.Count == ExpectedAutomountCount
+        && AutomountStates.All(state => state.IsEnabled);
+
+    public bool IsRunning => State?.IsActive == true;
+
+    public MountStatus Status => IsRunning
+        ? MountStatus.Running
+        : IsActive
+            ? MountStatus.Active
+            : IsCreated
+                ? MountStatus.Created
+                : MountStatus.NotCreated;
+
+    public string StatusLabel => Status switch
+    {
+        MountStatus.NotCreated => "Not created",
+        MountStatus.Created => "Created",
+        MountStatus.Active => "Active",
+        MountStatus.Running => "Running",
+        _ => "Unknown"
+    };
+
+    private int ExpectedAutomountCount =>
+        (AutomountUnit is null ? 0 : 1) + (RawAutomountUnit is null ? 0 : 1);
 }
 
 public sealed record RemoteIdentitySuggestion(uint Uid, uint Gid, string SourcePath, string Warning);

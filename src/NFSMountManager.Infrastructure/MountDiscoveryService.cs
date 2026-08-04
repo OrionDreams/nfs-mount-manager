@@ -33,8 +33,12 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
                 : parsed.FirstOrDefault(unit =>
                     unit.Kind == UnitKind.Automount && string.Equals(unit.Where, rawMount.Where, StringComparison.Ordinal));
             var state = await ReadStateAsync(mount.Name, ct);
+            var automountStates = await ReadStatesAsync(
+                new[] { automount?.Name, rawAutomount?.Name }.OfType<string>(),
+                ct);
             var visiblePath = mount.Where!;
             var displayName = Path.GetFileName(visiblePath) ?? visiblePath;
+            var isCreated = IsCreated(mount, automount, usesBindFs, rawMount, rawAutomount);
 
             mounts.Add(new DiscoveredMount(
                 displayName,
@@ -47,7 +51,11 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
                 automount?.Name,
                 rawMount?.Name,
                 rawAutomount?.Name,
-                state));
+                state)
+            {
+                IsCreated = isCreated,
+                AutomountStates = automountStates
+            });
         }
 
         return mounts
@@ -85,6 +93,36 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
 
         var values = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return values.Length >= 3 ? new UnitState(name, values[0], values[1], values[2]) : null;
+    }
+
+    private async Task<IReadOnlyList<UnitState>> ReadStatesAsync(IEnumerable<string> names, CancellationToken ct)
+    {
+        var states = new List<UnitState>();
+        foreach (var name in names)
+        {
+            var state = await ReadStateAsync(name, ct);
+            if (state is not null) states.Add(state);
+        }
+
+        return states;
+    }
+
+    private static bool IsCreated(
+        ParsedUnit mount,
+        ParsedUnit? automount,
+        bool usesBindFs,
+        ParsedUnit? rawMount,
+        ParsedUnit? rawAutomount)
+    {
+        if (automount is null || string.IsNullOrWhiteSpace(mount.Where) || !Directory.Exists(mount.Where))
+            return false;
+
+        if (!usesBindFs) return true;
+
+        return rawMount is not null
+            && rawAutomount is not null
+            && !string.IsNullOrWhiteSpace(rawMount.Where)
+            && Directory.Exists(rawMount.Where);
     }
 
     private static bool IsSupportedMount(ParsedUnit unit) =>
