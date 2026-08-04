@@ -37,7 +37,7 @@ public sealed class MountStatusTests
         Assert.False(mount.IsRunning);
         Assert.Equal(MountStatus.Enabled, mount.Status);
         Assert.True(mount.CanRestart);
-        Assert.False(mount.CanStop);
+        Assert.True(mount.CanStop);
         Assert.False(mount.CanEnable);
         Assert.True(mount.CanDisable);
     }

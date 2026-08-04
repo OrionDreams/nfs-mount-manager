@@ -72,7 +72,7 @@ public sealed record DiscoveredMount(
 
     public bool CanRestart => Status is MountStatus.Created or MountStatus.Enabled or MountStatus.Running;
 
-    public bool CanStop => Status == MountStatus.Running;
+    public bool CanStop => Status is MountStatus.Enabled or MountStatus.Running;
 
     public bool CanEnable => Status == MountStatus.Created;
 

@@ -220,6 +220,18 @@ public partial class MainWindowViewModel : ObservableObject
             return automounts.OfType<string>().ToArray();
         }
 
+        if (operation == HelperOperations.Stop)
+        {
+            var units = new[]
+            {
+                mount.AutomountUnit ?? mount.MountUnit,
+                mount.MountUnit,
+                mount.RawAutomountUnit,
+                mount.RawMountUnit
+            };
+            return units.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        }
+
         return [mount.AutomountUnit ?? mount.MountUnit];
     }
 
