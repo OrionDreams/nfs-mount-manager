@@ -187,19 +187,15 @@ public partial class MainWindowViewModel : ObservableObject
 
         await ExecuteAsync(async () =>
         {
-            foreach (var unit in units)
+            var response = await helper.ExecuteAsync(new HelperRequest(operation, UnitNames: units));
+            if (!response.Success)
             {
-                var response = await helper.ExecuteAsync(new HelperRequest(operation, UnitName: unit));
-                if (!response.Success)
-                {
-                    Status = "Mount action failed.";
-                    ErrorMessage = response.Message;
-                    return;
-                }
-
-                Status = response.Message;
+                Status = "Mount action failed.";
+                ErrorMessage = response.Message;
+                return;
             }
 
+            Status = response.Message;
             await RefreshCoreAsync();
         });
     }

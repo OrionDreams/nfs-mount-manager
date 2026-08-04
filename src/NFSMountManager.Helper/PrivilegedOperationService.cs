@@ -21,7 +21,7 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             HelperOperations.Create => await CreateAsync(request.Create!, request.StagingDirectory, ct),
             _ when HelperOperations.IsUnitAction(request.Operation) => await ExecuteUnitActionAsync(
                 request.Operation,
-                request.UnitName!,
+                request.UnitNames ?? [request.UnitName!],
                 ct),
             _ => throw new ArgumentException("Unsupported operation.")
         };
@@ -170,24 +170,28 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
 
     private async Task<HelperResponse> ExecuteUnitActionAsync(
         string operation,
-        string unitName,
+        IReadOnlyList<string> unitNames,
         CancellationToken ct)
     {
-        var arguments = operation switch
+        foreach (var unitName in unitNames)
         {
-            HelperOperations.Restart => new[] { "restart", unitName },
-            HelperOperations.Stop => new[] { "stop", unitName },
-            HelperOperations.Enable => new[] { "enable", unitName },
-            HelperOperations.Disable => new[] { "disable", unitName },
-            _ => throw new ArgumentOutOfRangeException(nameof(operation))
-        };
+            var arguments = operation switch
+            {
+                HelperOperations.Restart => new[] { "restart", unitName },
+                HelperOperations.Stop => new[] { "stop", unitName },
+                HelperOperations.Enable => new[] { "enable", unitName },
+                HelperOperations.Disable => new[] { "disable", unitName },
+                _ => throw new ArgumentOutOfRangeException(nameof(operation))
+            };
 
-        await RunCheckedAsync(
-            "systemctl",
-            arguments,
-            $"{operation} {unitName}",
-            ct);
-        return new(true, $"{operation} completed for {unitName}.");
+            await RunCheckedAsync(
+                "systemctl",
+                arguments,
+                $"{operation} {unitName}",
+                ct);
+        }
+
+        return new(true, $"{operation} completed for {unitNames.Count} unit(s).", unitNames);
     }
 
     private async Task EnableAutomountAsync(
@@ -265,7 +269,7 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
     {
         if (request.Operation == HelperOperations.Create)
         {
-            if (request.Create is null || request.UnitName is not null)
+            if (request.Create is null || request.UnitName is not null || request.UnitNames is not null)
                 throw new ArgumentException("Create requests must contain only a create payload.");
             if (request.StagingDirectory is not null && !Path.IsPathFullyQualified(request.StagingDirectory))
                 throw new ArgumentException("The staging directory must be an absolute path.");
@@ -291,9 +295,20 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             || request.Create is not null
             || request.StagingDirectory is not null)
             throw new ArgumentException("Unsupported or malformed helper request.");
-        if (!MountValidation.IsValidUnitName(request.UnitName, "mount")
-            && !MountValidation.IsValidUnitName(request.UnitName, "automount"))
-            throw new ArgumentException("Invalid unit name.");
+
+        if (request.UnitName is not null && request.UnitNames is not null)
+            throw new ArgumentException("Specify either UnitName or UnitNames, not both.");
+
+        var unitNames = request.UnitNames ?? (request.UnitName is null ? Array.Empty<string>() : [request.UnitName]);
+        if (unitNames.Count is 0 or > 16)
+            throw new ArgumentException("Unit action requests must contain between one and sixteen unit names.");
+
+        foreach (var unitName in unitNames)
+        {
+            if (!MountValidation.IsValidUnitName(unitName, "mount")
+                && !MountValidation.IsValidUnitName(unitName, "automount"))
+                throw new ArgumentException("Invalid unit name.");
+        }
     }
 
     private static void ValidatePlan(MountPlan plan)
