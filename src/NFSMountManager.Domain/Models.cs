@@ -10,7 +10,7 @@ public enum MountStatus
 {
     NotCreated,
     Created,
-    Active,
+    Enabled,
     Running
 }
 
@@ -50,7 +50,7 @@ public sealed record DiscoveredMount(
             .OfType<string>()
             .ToArray();
 
-    public bool IsActive =>
+    public bool IsEnabled =>
         IsCreated
         && ExpectedAutomountCount > 0
         && AutomountStates.Count == ExpectedAutomountCount
@@ -60,17 +60,29 @@ public sealed record DiscoveredMount(
 
     public MountStatus Status => IsRunning
         ? MountStatus.Running
-        : IsActive
-            ? MountStatus.Active
+        : IsEnabled
+            ? MountStatus.Enabled
             : IsCreated
                 ? MountStatus.Created
                 : MountStatus.NotCreated;
+
+    public bool ShowCreateAction => Status == MountStatus.NotCreated;
+
+    public bool ShowUnitActions => !ShowCreateAction;
+
+    public bool CanStart => Status is MountStatus.Created or MountStatus.Enabled;
+
+    public bool CanStop => Status == MountStatus.Running;
+
+    public bool CanEnable => Status == MountStatus.Created;
+
+    public bool CanDisable => Status is MountStatus.Enabled or MountStatus.Running;
 
     public string StatusLabel => Status switch
     {
         MountStatus.NotCreated => "Not created",
         MountStatus.Created => "Created",
-        MountStatus.Active => "Active",
+        MountStatus.Enabled => "Enabled",
         MountStatus.Running => "Running",
         _ => "Unknown"
     };

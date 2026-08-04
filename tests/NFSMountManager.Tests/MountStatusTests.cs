@@ -13,23 +13,33 @@ public sealed class MountStatusTests
             isMounted: false,
             automountFileState: "disabled");
 
-        Assert.False(mount.IsActive);
+        Assert.False(mount.IsEnabled);
         Assert.False(mount.IsRunning);
         Assert.Equal(MountStatus.Created, mount.Status);
         Assert.Equal("Created", mount.StatusLabel);
+        Assert.False(mount.ShowCreateAction);
+        Assert.True(mount.ShowUnitActions);
+        Assert.True(mount.CanStart);
+        Assert.False(mount.CanStop);
+        Assert.True(mount.CanEnable);
+        Assert.False(mount.CanDisable);
     }
 
     [Fact]
-    public void Reports_active_when_the_direct_mount_automount_is_enabled()
+    public void Reports_enabled_when_the_direct_mount_automount_is_enabled()
     {
         var mount = CreateDirectMount(
             isCreated: true,
             isMounted: false,
             automountFileState: "enabled");
 
-        Assert.True(mount.IsActive);
+        Assert.True(mount.IsEnabled);
         Assert.False(mount.IsRunning);
-        Assert.Equal(MountStatus.Active, mount.Status);
+        Assert.Equal(MountStatus.Enabled, mount.Status);
+        Assert.True(mount.CanStart);
+        Assert.False(mount.CanStop);
+        Assert.False(mount.CanEnable);
+        Assert.True(mount.CanDisable);
     }
 
     [Fact]
@@ -40,9 +50,13 @@ public sealed class MountStatusTests
             isMounted: true,
             automountFileState: "enabled");
 
-        Assert.True(mount.IsActive);
+        Assert.True(mount.IsEnabled);
         Assert.True(mount.IsRunning);
         Assert.Equal(MountStatus.Running, mount.Status);
+        Assert.False(mount.CanStart);
+        Assert.True(mount.CanStop);
+        Assert.False(mount.CanEnable);
+        Assert.True(mount.CanDisable);
     }
 
     [Fact]
@@ -69,7 +83,7 @@ public sealed class MountStatusTests
             ]
         };
 
-        Assert.False(mount.IsActive);
+        Assert.False(mount.IsEnabled);
         Assert.Equal(MountStatus.Created, mount.Status);
     }
 
@@ -81,9 +95,15 @@ public sealed class MountStatusTests
             isMounted: false,
             automountFileState: "enabled");
 
-        Assert.False(mount.IsActive);
+        Assert.False(mount.IsEnabled);
         Assert.Equal(MountStatus.NotCreated, mount.Status);
         Assert.Equal("Not created", mount.StatusLabel);
+        Assert.True(mount.ShowCreateAction);
+        Assert.False(mount.ShowUnitActions);
+        Assert.False(mount.CanStart);
+        Assert.False(mount.CanStop);
+        Assert.False(mount.CanEnable);
+        Assert.False(mount.CanDisable);
     }
 
     private static DiscoveredMount CreateDirectMount(bool isCreated, bool isMounted, string automountFileState) =>

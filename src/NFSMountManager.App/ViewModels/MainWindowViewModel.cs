@@ -164,13 +164,33 @@ public partial class MainWindowViewModel : ObservableObject
     private async Task ExecuteUnitActionAsync(string operation, DiscoveredMount mount)
     {
         ArgumentNullException.ThrowIfNull(mount);
+        var units = GetActionUnits(operation, mount);
+        if (units.Count == 0) return;
+
         await ExecuteAsync(async () =>
         {
-            var unit = mount.AutomountUnit ?? mount.MountUnit;
-            var response = await helper.ExecuteAsync(new HelperRequest(operation, UnitName: unit));
-            Status = response.Message;
-            if (response.Success) await RefreshCoreAsync();
+            foreach (var unit in units)
+            {
+                var response = await helper.ExecuteAsync(new HelperRequest(operation, UnitName: unit));
+                Status = response.Message;
+                if (!response.Success) return;
+            }
+
+            await RefreshCoreAsync();
         });
+    }
+
+    private static IReadOnlyList<string> GetActionUnits(string operation, DiscoveredMount mount)
+    {
+        if (operation is HelperOperations.Enable or HelperOperations.Disable)
+        {
+            var automounts = operation == HelperOperations.Enable
+                ? new[] { mount.RawAutomountUnit, mount.AutomountUnit }
+                : new[] { mount.AutomountUnit, mount.RawAutomountUnit };
+            return automounts.OfType<string>().ToArray();
+        }
+
+        return [mount.AutomountUnit ?? mount.MountUnit];
     }
 
     private async Task ExecuteAsync(Func<Task> operation)

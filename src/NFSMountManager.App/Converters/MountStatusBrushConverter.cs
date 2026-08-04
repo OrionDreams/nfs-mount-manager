@@ -10,7 +10,7 @@ public sealed class MountStatusBrushConverter : IValueConverter
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value switch
         {
-            MountStatus.Active or MountStatus.Running => Brushes.LimeGreen,
+            MountStatus.Enabled or MountStatus.Running => Brushes.LimeGreen,
             MountStatus.Created => Brushes.DarkGoldenrod,
             _ => Brushes.IndianRed
         };

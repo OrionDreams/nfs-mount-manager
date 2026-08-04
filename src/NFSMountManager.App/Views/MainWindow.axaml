@@ -81,21 +81,32 @@
                                             Orientation="Horizontal"
                                             Spacing="6">
                                             <Button
+                                                Content="Create"
+                                                IsVisible="{Binding ShowCreateAction}" />
+                                            <Button
                                                 Command="{Binding $parent[Window].DataContext.StartCommand}"
                                                 CommandParameter="{Binding}"
-                                                Content="Start" />
+                                                Content="Start"
+                                                IsEnabled="{Binding CanStart}"
+                                                IsVisible="{Binding ShowUnitActions}" />
                                             <Button
                                                 Command="{Binding $parent[Window].DataContext.StopCommand}"
                                                 CommandParameter="{Binding}"
-                                                Content="Stop" />
+                                                Content="Stop"
+                                                IsEnabled="{Binding CanStop}"
+                                                IsVisible="{Binding ShowUnitActions}" />
                                             <Button
                                                 Command="{Binding $parent[Window].DataContext.EnableCommand}"
                                                 CommandParameter="{Binding}"
-                                                Content="Enable" />
+                                                Content="Enable"
+                                                IsEnabled="{Binding CanEnable}"
+                                                IsVisible="{Binding ShowUnitActions}" />
                                             <Button
                                                 Command="{Binding $parent[Window].DataContext.DisableCommand}"
                                                 CommandParameter="{Binding}"
-                                                Content="Disable" />
+                                                Content="Disable"
+                                                IsEnabled="{Binding CanDisable}"
+                                                IsVisible="{Binding ShowUnitActions}" />
                                         </StackPanel>
                                     </Grid>
                                 </Border>

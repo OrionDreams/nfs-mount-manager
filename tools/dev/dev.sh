@@ -13,7 +13,7 @@ HELPER="$ROOT/src/NFSMountManager.Helper"
 dotnet build "$ROOT/NFSMountManager.slnx" \
   -c "$CONFIGURATION"
 
-HELPER_BIN="$HELPER/bin/$CONFIGURATION/net10.0/nfsmountmanager-helper"
+HELPER_BIN="$HELPER/bin/$CONFIGURATION/net10.0/linux-x64/nfsmountmanager-helper"
 
 export NFSMOUNTMANAGER_HELPER_PATH="$HELPER_BIN"
 
