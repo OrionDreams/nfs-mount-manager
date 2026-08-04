@@ -31,10 +31,10 @@ public sealed class MountPlanBuilder(ISystemdEscaper escaper) : IMountPlanBuilde
             var visibleAutomount = await EscapeUnitNameAsync(visible, "automount", ct);
             var mapping = request.Mapping!;
 
-            units.Add(new(rawMount, RawMount(request, raw)));
-            units.Add(new(rawAutomount, Automount(raw, request.Settings.TimeoutIdleSeconds, $"raw NFS {request.ShareName}")));
+            units.Add(new(rawMount, RawMount(request, raw, isRaw: true)));
+            units.Add(new(rawAutomount, Automount(raw, request.Settings.TimeoutIdleSeconds, $"{request.ShareName} (RAW)", afterNetwork: true)));
             units.Add(new(visibleMount, BindMount(request, raw, visible, rawMount, mapping)));
-            units.Add(new(visibleAutomount, Automount(visible, request.Settings.TimeoutIdleSeconds, $"mapped NFS {request.ShareName}")));
+            units.Add(new(visibleAutomount, Automount(visible, request.Settings.TimeoutIdleSeconds, $"mapped {request.ShareName}")));
             automounts.Add(rawAutomount);
             automounts.Add(visibleAutomount);
         }
@@ -42,8 +42,8 @@ public sealed class MountPlanBuilder(ISystemdEscaper escaper) : IMountPlanBuilde
         {
             var mount = await EscapeUnitNameAsync(visible, "mount", ct);
             var automount = await EscapeUnitNameAsync(visible, "automount", ct);
-            units.Add(new(mount, RawMount(request, visible)));
-            units.Add(new(automount, Automount(visible, request.Settings.TimeoutIdleSeconds, $"NFS {request.ShareName}")));
+            units.Add(new(mount, RawMount(request, visible, isRaw: false)));
+            units.Add(new(automount, Automount(visible, request.Settings.TimeoutIdleSeconds, request.ShareName, afterNetwork: true)));
             automounts.Add(automount);
         }
 
@@ -59,24 +59,27 @@ public sealed class MountPlanBuilder(ISystemdEscaper escaper) : IMountPlanBuilde
         return unitName;
     }
 
-    private static string RawMount(CreateMountRequest request, string where) => $"""
+    private static string RawMount(CreateMountRequest request, string where, bool isRaw) => $"""
 {Marker}
 [Unit]
-Description=NFS {EscapeValue(request.ShareName)}
+Description=NFS {EscapeValue(request.ShareName)}{(isRaw && request.Mode == MountMode.BindFsMapping ? " (RAW. See the mapped ones)" : string.Empty)}
 After=network-online.target
 Wants=network-online.target
 
 [Mount]
 What={EscapeValue(request.Remote)}
 Where={EscapeValue(where)}
-Type=nfs
-Options=rw,noexec,nosuid,nodev,vers=4.1,nofail,soft,timeo=5,retrans=4,noatime,nodiratime,rsize=1048576,wsize=1048576,nconnect=4,x-gvfs-hide
+Type=nfs4
+Options=noexec,nosuid,nodev,vers=4.1,nofail,soft,timeo=5,retrans=4,noatime,nodiratime,rsize=1048576,wsize=1048576,nconnect=4,x-gvfs-hide
+
+[Install]
+WantedBy=multi-user.target
 """;
 
     private static string BindMount(CreateMountRequest request, string raw, string visible, string rawMount, IdentityMapping mapping) => $"""
 {Marker}
 [Unit]
-Description=Mapped NFS {EscapeValue(request.ShareName)}
+Description=Mapped {EscapeValue(request.ShareName)}
 Requires={EscapeValue(rawMount)}
 After={EscapeValue(rawMount)}
 
@@ -87,10 +90,11 @@ Type=fuse.bindfs
 Options=map={mapping.RemoteUid}/{mapping.LocalUid}:@{mapping.RemoteGid}/@{mapping.LocalGid}
 """;
 
-    private static string Automount(string where, int timeout, string description) => $"""
+    private static string Automount(string where, int timeout, string description, bool afterNetwork = false) => $"""
 {Marker}
 [Unit]
 Description=Automount {EscapeValue(description)}
+{(afterNetwork ? "After=network-online.target\n" : string.Empty)}
 
 [Automount]
 Where={EscapeValue(where)}

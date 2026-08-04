@@ -13,6 +13,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly ISettingsService settingsService;
     private readonly IIdentityService identity;
     private readonly IPrivilegedHelperClient helper;
+    private readonly IMountPlanBuilder planBuilder;
 
     public ObservableCollection<DiscoveredMount> Mounts { get; } = [];
 
@@ -56,18 +57,23 @@ public partial class MainWindowViewModel : ObservableObject
     private string errorMessage = string.Empty;
 
     [ObservableProperty]
+    private bool hasErrorMessage;
+
+    [ObservableProperty]
     private bool isBusy;
 
     public MainWindowViewModel(
         IMountDiscoveryService discovery,
         ISettingsService settingsService,
         IIdentityService identity,
-        IPrivilegedHelperClient helper)
+        IPrivilegedHelperClient helper,
+        IMountPlanBuilder planBuilder)
     {
         this.discovery = discovery;
         this.settingsService = settingsService;
         this.identity = identity;
         this.helper = helper;
+        this.planBuilder = planBuilder;
         _ = InitializeAsync();
     }
 
@@ -75,6 +81,8 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(ShareName)) ShareName = MountValidation.DeriveShareName(value);
     }
+
+    partial void OnErrorMessageChanged(string value) => HasErrorMessage = !string.IsNullOrWhiteSpace(value);
 
     [RelayCommand(AllowConcurrentExecutions = false)]
     private async Task RefreshAsync()
@@ -120,9 +128,19 @@ public partial class MainWindowViewModel : ObservableObject
         await ExecuteAsync(async () =>
         {
             await settingsService.SaveAsync(request.Settings);
-            var response = await helper.ExecuteAsync(new HelperRequest(HelperOperations.Create, request));
+            var plan = await planBuilder.BuildAsync(request);
+            var stagingDirectory = await StagePlanAsync(plan);
+            var response = await helper.ExecuteAsync(
+                new HelperRequest(HelperOperations.Create, request, StagingDirectory: stagingDirectory));
+            if (!response.Success)
+            {
+                Status = "Mount creation failed.";
+                ErrorMessage = $"{response.Message}{Environment.NewLine}Generated unit files remain at '{stagingDirectory}'.";
+                return;
+            }
+
             Status = response.Message;
-            if (response.Success) await RefreshCoreAsync();
+            await RefreshCoreAsync();
         });
     }
 
@@ -172,8 +190,14 @@ public partial class MainWindowViewModel : ObservableObject
             foreach (var unit in units)
             {
                 var response = await helper.ExecuteAsync(new HelperRequest(operation, UnitName: unit));
+                if (!response.Success)
+                {
+                    Status = "Mount action failed.";
+                    ErrorMessage = response.Message;
+                    return;
+                }
+
                 Status = response.Message;
-                if (!response.Success) return;
             }
 
             await RefreshCoreAsync();
@@ -191,6 +215,42 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         return [mount.AutomountUnit ?? mount.MountUnit];
+    }
+
+    private static async Task<string> StagePlanAsync(MountPlan plan, CancellationToken ct = default)
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(home) || !Path.IsPathFullyQualified(home))
+            throw new InvalidOperationException("Unable to determine the current user's home directory.");
+
+        var root = Path.Combine(home, ".nfsmountmanager");
+        var rootInfo = new DirectoryInfo(root);
+        if (rootInfo.Exists && rootInfo.LinkTarget is not null)
+            throw new IOException($"Refusing to use symlinked staging directory '{root}'.");
+
+        rootInfo.Create();
+        SetPrivateUnixMode(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var stagingDirectory = Path.Combine(root, $"units-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(stagingDirectory);
+        SetPrivateUnixMode(stagingDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        foreach (var unit in plan.Units)
+        {
+            if (!string.Equals(Path.GetFileName(unit.Name), unit.Name, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Generated unit name '{unit.Name}' is not a file name.");
+
+            var path = Path.Combine(stagingDirectory, unit.Name);
+            await File.WriteAllTextAsync(path, unit.Content, ct);
+            SetPrivateUnixMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+
+        return stagingDirectory;
+    }
+
+    private static void SetPrivateUnixMode(string path, UnixFileMode mode)
+    {
+        if (OperatingSystem.IsLinux()) File.SetUnixFileMode(path, mode);
     }
 
     private async Task ExecuteAsync(Func<Task> operation)

@@ -17,7 +17,7 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
 
         return request.Operation switch
         {
-            HelperOperations.Create => await CreateAsync(request.Create!, ct),
+            HelperOperations.Create => await CreateAsync(request.Create!, request.StagingDirectory, ct),
             _ when HelperOperations.IsUnitAction(request.Operation) => await ExecuteUnitActionAsync(
                 request.Operation,
                 request.UnitName!,
@@ -26,10 +26,14 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         };
     }
 
-    private async Task<HelperResponse> CreateAsync(CreateMountRequest request, CancellationToken ct)
+    private async Task<HelperResponse> CreateAsync(
+        CreateMountRequest request,
+        string? stagingDirectory,
+        CancellationToken ct)
     {
         var plan = await planBuilder.BuildAsync(request, ct);
         ValidatePlan(plan);
+        var stagedUnits = ReadStagedUnits(stagingDirectory, plan);
 
         foreach (var directory in plan.Directories) SecureCreateDirectory(directory);
 
@@ -44,7 +48,7 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
                 var destination = GetUnitDestination(unit.Name);
                 var change = PrepareUnitFileChange(destination, request.OverwriteExisting);
                 changes.Add(change);
-                AtomicWrite(destination, unit.Content);
+                AtomicWrite(destination, stagedUnits[unit.Name]);
             }
 
             var written = changes.Select(change => change.Destination).ToArray();
@@ -98,6 +102,8 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         {
             if (request.Create is null || request.UnitName is not null)
                 throw new ArgumentException("Create requests must contain only a create payload.");
+            if (request.StagingDirectory is not null && !Path.IsPathFullyQualified(request.StagingDirectory))
+                throw new ArgumentException("The staging directory must be an absolute path.");
 
             var errors = MountValidation.Validate(request.Create);
             if (errors.Count != 0) throw new ArgumentException(string.Join(Environment.NewLine, errors));
@@ -116,7 +122,9 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             return;
         }
 
-        if (!HelperOperations.IsUnitAction(request.Operation) || request.Create is not null)
+        if (!HelperOperations.IsUnitAction(request.Operation)
+            || request.Create is not null
+            || request.StagingDirectory is not null)
             throw new ArgumentException("Unsupported or malformed helper request.");
         if (!MountValidation.IsValidUnitName(request.UnitName, "mount")
             && !MountValidation.IsValidUnitName(request.UnitName, "automount"))
@@ -143,6 +151,47 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             if (string.IsNullOrWhiteSpace(unit.Content) || unit.Content.Contains('\0'))
                 throw new InvalidOperationException("The generated mount plan contains invalid unit content.");
         }
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadStagedUnits(string? stagingDirectory, MountPlan plan)
+    {
+        var expected = plan.Units.ToDictionary(unit => unit.Name, unit => unit.Content, StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(stagingDirectory)) return expected;
+
+        var fullPath = Path.GetFullPath(stagingDirectory);
+        var directory = new DirectoryInfo(fullPath);
+        if (!directory.Exists || directory.LinkTarget is not null)
+            throw new InvalidDataException("The staging directory does not exist or is a symbolic link.");
+
+        var parent = directory.Parent;
+        if (parent is null
+            || !string.Equals(parent.Name, ".nfsmountmanager", StringComparison.Ordinal)
+            || parent.LinkTarget is not null)
+            throw new UnauthorizedAccessException("The staging directory must be below ~/.nfsmountmanager.");
+
+        var staged = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var unit in expected)
+        {
+            var file = new FileInfo(Path.Combine(fullPath, unit.Key));
+            if (!file.Exists || file.LinkTarget is not null)
+                throw new InvalidDataException($"Staged unit file '{unit.Key}' is missing or is a symbolic link.");
+
+            var content = File.ReadAllText(file.FullName);
+            if (!string.Equals(content, unit.Value, StringComparison.Ordinal))
+                throw new InvalidDataException($"Staged unit file '{unit.Key}' does not match the validated mount plan.");
+
+            staged.Add(unit.Key, content);
+        }
+
+        var expectedNames = expected.Keys.ToHashSet(StringComparer.Ordinal);
+        var extraFiles = directory.EnumerateFiles()
+            .Select(file => file.Name)
+            .Where(name => !expectedNames.Contains(name))
+            .ToArray();
+        if (extraFiles.Length != 0)
+            throw new InvalidDataException($"The staging directory contains unexpected files: {string.Join(", ", extraFiles)}.");
+
+        return staged;
     }
 
     private static UnitFileChange PrepareUnitFileChange(string destination, bool overwriteExisting)

@@ -176,11 +176,15 @@
             Grid.Row="2"
             Text="{Binding Status}"
             TextWrapping="Wrap" />
-        <TextBlock
+        <TextBox
             Grid.Row="3"
+            AcceptsReturn="True"
+            IsReadOnly="True"
+            IsVisible="{Binding HasErrorMessage}"
             Margin="0,24,0,0"
             Foreground="IndianRed"
             Text="{Binding ErrorMessage}"
-            TextWrapping="Wrap" />
+            TextWrapping="Wrap"
+            ScrollViewer.VerticalScrollBarVisibility="Auto" />
     </Grid>
 </Window>

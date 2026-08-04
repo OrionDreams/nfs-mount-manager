@@ -22,6 +22,13 @@ public sealed class MountPlanBuilderTests
         Assert.Equal(2, plan.Units.Count);
         Assert.Single(plan.AutomountUnitsToEnable);
         Assert.Contains("What=server:/exports/files%%20", plan.Units[0].Content);
+        Assert.Contains("After=network-online.target", plan.Units[0].Content);
+        Assert.Contains("Wants=network-online.target", plan.Units[0].Content);
+        Assert.Contains("Type=nfs4", plan.Units[0].Content);
+        Assert.Contains("Options=noexec,nosuid,nodev,vers=4.1,nofail,soft,", plan.Units[0].Content);
+        Assert.Contains("[Install]\nWantedBy=multi-user.target", plan.Units[0].Content);
+        Assert.Contains("Description=Automount files", plan.Units[1].Content);
+        Assert.Contains("After=network-online.target", plan.Units[1].Content);
     }
 
     [Fact]
@@ -40,6 +47,16 @@ public sealed class MountPlanBuilderTests
         Assert.Equal(4, plan.Units.Count);
         Assert.Equal(2, plan.Directories.Count);
         Assert.Equal(2, plan.AutomountUnitsToEnable.Count);
+        Assert.Contains("Description=NFS files (RAW. See the mapped ones)", plan.Units[0].Content);
+        Assert.Contains("Type=nfs4", plan.Units[0].Content);
+        Assert.Contains("Description=Automount files (RAW)", plan.Units[1].Content);
+        Assert.Contains("After=network-online.target", plan.Units[1].Content);
+        Assert.Contains("Description=Mapped files", plan.Units[2].Content);
+        Assert.Contains("Requires=mnt-.raw-files.mount", plan.Units[2].Content);
+        Assert.Contains("After=mnt-.raw-files.mount", plan.Units[2].Content);
+        Assert.Contains("Type=fuse.bindfs", plan.Units[2].Content);
+        Assert.Contains("Options=map=2000/1000:@2000/@1000", plan.Units[2].Content);
+        Assert.DoesNotContain("After=network-online.target", plan.Units[3].Content);
     }
 
     private sealed class FakeEscaper : ISystemdEscaper

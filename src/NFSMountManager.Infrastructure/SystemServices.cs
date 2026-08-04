@@ -219,17 +219,29 @@ public sealed class PrivilegedHelperClient(IProcessRunner runner) : IPrivilegedH
         }
 
         var result = await runner.RunAsync("pkexec", [helperPath, payload], ct);
+        var response = TryDeserializeResponse(result.Output);
+        if (response is not null)
+        {
+            return result.ExitCode == 0 || !response.Success
+                ? response
+                : new(false, response.Message, response.Details);
+        }
+
         if (result.ExitCode != 0)
             return new(false, string.IsNullOrWhiteSpace(result.Error) ? result.Output.Trim() : result.Error.Trim());
 
+        return new(false, "Invalid helper response.");
+    }
+
+    private static HelperResponse? TryDeserializeResponse(string output)
+    {
         try
         {
-            return JsonSerializer.Deserialize(result.Output, HelperJsonContext.Default.HelperResponse)
-                ?? new(false, "Invalid helper response.");
+            return JsonSerializer.Deserialize(output, HelperJsonContext.Default.HelperResponse);
         }
         catch (JsonException)
         {
-            return new(false, "Invalid helper response.");
+            return null;
         }
     }
 }

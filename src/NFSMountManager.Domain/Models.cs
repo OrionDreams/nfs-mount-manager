@@ -97,7 +97,11 @@ public sealed record GeneratedUnit(string Name, string Content);
 
 public sealed record MountPlan(IReadOnlyList<GeneratedUnit> Units, IReadOnlyList<string> Directories, IReadOnlyList<string> AutomountUnitsToEnable);
 
-public sealed record HelperRequest(string Operation, CreateMountRequest? Create = null, string? UnitName = null);
+public sealed record HelperRequest(
+    string Operation,
+    CreateMountRequest? Create = null,
+    string? UnitName = null,
+    string? StagingDirectory = null);
 public sealed record HelperResponse(bool Success, string Message, IReadOnlyList<string>? Details = null);
 
 public static class HelperOperations
