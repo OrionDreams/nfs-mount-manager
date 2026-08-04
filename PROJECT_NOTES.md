@@ -35,6 +35,7 @@ Refactoring completed at this checkpoint:
 - plan generation validates escaped unit names and escapes systemd percent values;
 - infrastructure uses XDG configuration paths, atomic settings writes, defensive process execution, and tolerant systemd discovery;
 - the helper revalidates deserialized requests, rejects unsafe paths and symlinks, refuses unmanaged overwrites, and rolls back partial unit-file updates;
+- the unprivileged client resolves the helper from `NFSMOUNTMANAGER_HELPER_PATH`, falling back to the current directory;
 - the Avalonia composition root uses a dedicated DI registration module and the ViewModel handles async failures and UI-thread collection updates explicitly.
 
 ## Explicitly out of scope for the current prototype

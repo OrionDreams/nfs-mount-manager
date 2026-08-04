@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "NFSMountManager",
+      "type": "coreclr",
+      "request": "launch",
+      "program": "${workspaceFolder}/src/NFSMountManager.App/bin/Debug/net10.0/nfsmountmanager",
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "NFSMOUNTMANAGER_HELPER_PATH": "${workspaceFolder}/src/NFSMountManager.Helper/bin/Debug/net10.0/nfsmountmanager-helper"
+      },
+      "preLaunchTask": "build"
+    }
+  ]
+}

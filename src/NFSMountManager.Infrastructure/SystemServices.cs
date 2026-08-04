@@ -210,7 +210,15 @@ public sealed class PrivilegedHelperClient(IProcessRunner runner) : IPrivilegedH
         ArgumentNullException.ThrowIfNull(request);
         var json = JsonSerializer.Serialize(request, HelperJsonContext.Default.HelperRequest);
         var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
-        var result = await runner.RunAsync("pkexec", ["/usr/libexec/nfsmountmanager-helper", payload], ct);
+        var helperPath = HelperPathResolver.Resolve();
+        if (!File.Exists(helperPath))
+        {
+            return new(
+                false,
+                $"Helper executable was not found at '{helperPath}'. Set {HelperPathResolver.EnvironmentVariableName} to its path.");
+        }
+
+        var result = await runner.RunAsync("pkexec", [helperPath, payload], ct);
         if (result.ExitCode != 0)
             return new(false, string.IsNullOrWhiteSpace(result.Error) ? result.Output.Trim() : result.Error.Trim());
 
