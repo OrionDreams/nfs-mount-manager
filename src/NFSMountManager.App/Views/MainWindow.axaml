@@ -121,6 +121,11 @@
                                                             IsEnabled="{Binding CanDisable}" />
                                                         <Separator />
                                                         <MenuItem
+                                                            Command="{Binding $parent[Window].DataContext.AddToDolphinPlacesCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="Add to Dolphin Places" />
+                                                        <Separator />
+                                                        <MenuItem
                                                             Command="{Binding $parent[Window].DataContext.DeleteCommand}"
                                                             CommandParameter="{Binding}"
                                                             Header="Delete"

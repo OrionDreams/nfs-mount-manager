@@ -23,6 +23,7 @@ Implemented in the prototype:
 - local UID/GID detection and remote identity suggestions;
 - configurable raw and visible mount roots;
 - start, stop, enable, and disable operations;
+- adding managed mount paths to Dolphin's user Places from the per-mount action menu;
 - in-memory rollback of overwritten managed unit content without persistent backup files;
 - `systemd-escape` and `systemd-analyze verify` integration;
 - privileged helper invocation through `pkexec`;

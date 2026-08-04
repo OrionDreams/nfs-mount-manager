@@ -17,6 +17,7 @@ internal static class DependencyInjection
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<IIdentityService, IdentityService>();
         services.AddSingleton<IPrivilegedHelperClient, PrivilegedHelperClient>();
+        services.AddSingleton<IDolphinPlacesService, DolphinPlacesService>();
         services.AddSingleton<IConfirmationService, ConfirmationService>();
         services.AddSingleton<MainWindowViewModel>();
         return services;

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using NFSMountManager.Application;
 using NFSMountManager.Domain;
 
@@ -200,6 +201,157 @@ timeout_idle_seconds = {s.TimeoutIdleSeconds.ToString(CultureInfo.InvariantCultu
     private static void SetUnixMode(string path, UnixFileMode mode)
     {
         if (OperatingSystem.IsLinux()) File.SetUnixFileMode(path, mode);
+    }
+}
+
+public sealed class DolphinPlacesService : IDolphinPlacesService
+{
+    private const string PlacesFileName = "user-places.xbel";
+    private static readonly XNamespace BookmarkNamespace = "http://www.freedesktop.org/standards/desktop-bookmarks";
+    private static readonly XNamespace KdeNamespace = "http://www.kde.org/kde-filesystem";
+
+    private readonly string placesPath;
+    private readonly SemaphoreSlim gate = new(1, 1);
+
+    public DolphinPlacesService(string? dataDirectory = null)
+    {
+        dataDirectory ??= ResolveDataDirectory();
+        if (!Path.IsPathFullyQualified(dataDirectory))
+            throw new ArgumentException("The Dolphin data directory must be an absolute path.", nameof(dataDirectory));
+
+        placesPath = Path.Combine(dataDirectory, PlacesFileName);
+    }
+
+    public async Task<DolphinPlacesResult> AddAsync(string path, string title, CancellationToken ct = default)
+    {
+        var normalizedPath = ValidatePath(path);
+        if (string.IsNullOrWhiteSpace(title) || title.Any(char.IsControl))
+            throw new ArgumentException("A non-empty title without control characters is required.", nameof(title));
+
+        await gate.WaitAsync(ct);
+        try
+        {
+            var document = LoadOrCreateDocument();
+            var root = document.Root ?? throw new InvalidDataException($"Dolphin Places file '{placesPath}' has no root element.");
+            var href = new Uri(normalizedPath, UriKind.Absolute).AbsoluteUri;
+            if (root.Descendants().Any(element =>
+                    string.Equals(element.Name.LocalName, "bookmark", StringComparison.Ordinal)
+                    && IsSameLocalPath(element.Attribute("href")?.Value, normalizedPath)))
+            {
+                return new(false);
+            }
+
+            var bookmark = CreateBookmark(root.Name.Namespace, href, title);
+            var lastBookmark = root.Elements().LastOrDefault(element =>
+                string.Equals(element.Name.LocalName, "bookmark", StringComparison.Ordinal));
+            if (lastBookmark is null)
+                root.Add(bookmark);
+            else
+                lastBookmark.AddAfterSelf(bookmark);
+
+            await SaveDocumentAsync(document, ct);
+            return new(true);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private XDocument LoadOrCreateDocument()
+    {
+        if (File.Exists(placesPath))
+            return XDocument.Load(placesPath, LoadOptions.PreserveWhitespace);
+
+        return new XDocument(
+            new XDeclaration("1.0", "UTF-8", null),
+            new XElement(
+                "xbel",
+                new XAttribute("version", "1.0"),
+                new XAttribute(XNamespace.Xmlns + "bookmark", BookmarkNamespace),
+                new XAttribute(XNamespace.Xmlns + "kde", KdeNamespace)));
+    }
+
+    private static XElement CreateBookmark(XNamespace rootNamespace, string href, string title) =>
+        new(
+            rootNamespace + "bookmark",
+            new XAttribute("href", href),
+            new XAttribute("icon", "folder"),
+            new XAttribute("title", title),
+            new XElement(rootNamespace + "title", title));
+
+    private async Task SaveDocumentAsync(XDocument document, CancellationToken ct)
+    {
+        var directory = Path.GetDirectoryName(placesPath)
+            ?? throw new InvalidOperationException("Unable to determine the Dolphin data directory.");
+        Directory.CreateDirectory(directory);
+
+        var temporaryPath = $"{placesPath}.tmp-{Guid.NewGuid():N}";
+        try
+        {
+            await using (var stream = new FileStream(
+                temporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                4096,
+                FileOptions.Asynchronous))
+            {
+                await using var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                document.Save(writer, SaveOptions.None);
+                await writer.FlushAsync(ct);
+            }
+
+            File.Move(temporaryPath, placesPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+        }
+    }
+
+    private static string ResolveDataDirectory()
+    {
+        var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        if (!string.IsNullOrWhiteSpace(dataHome) && Path.IsPathFullyQualified(dataHome))
+            return dataHome;
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(userProfile) || !Path.IsPathFullyQualified(userProfile))
+            throw new InvalidOperationException("Unable to determine the current user's home directory.");
+
+        return Path.Combine(userProfile, ".local", "share");
+    }
+
+    private static string ValidatePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsControl) || !Path.IsPathFullyQualified(path))
+            throw new ArgumentException("The Dolphin Places path must be an absolute path without control characters.", nameof(path));
+
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ArgumentException("The Dolphin Places path is invalid.", nameof(path), ex);
+        }
+    }
+
+    private static bool IsSameLocalPath(string? href, string expectedPath)
+    {
+        if (!Uri.TryCreate(href, UriKind.Absolute, out var uri) || !uri.IsFile)
+            return false;
+
+        try
+        {
+            var existingPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(uri.LocalPath));
+            return string.Equals(existingPath, expectedPath, StringComparison.Ordinal);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 }
 

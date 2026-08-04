@@ -16,6 +16,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IPrivilegedHelperClient helper;
     private readonly IMountPlanBuilder planBuilder;
     private readonly IConfirmationService confirmation;
+    private readonly IDolphinPlacesService dolphinPlaces;
 
     public ObservableCollection<DiscoveredMount> Mounts { get; } = [];
 
@@ -70,7 +71,8 @@ public partial class MainWindowViewModel : ObservableObject
         IIdentityService identity,
         IPrivilegedHelperClient helper,
         IMountPlanBuilder planBuilder,
-        IConfirmationService confirmation)
+        IConfirmationService confirmation,
+        IDolphinPlacesService dolphinPlaces)
     {
         this.discovery = discovery;
         this.settingsService = settingsService;
@@ -78,6 +80,7 @@ public partial class MainWindowViewModel : ObservableObject
         this.helper = helper;
         this.planBuilder = planBuilder;
         this.confirmation = confirmation;
+        this.dolphinPlaces = dolphinPlaces;
         _ = InitializeAsync();
     }
 
@@ -159,6 +162,20 @@ public partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand(AllowConcurrentExecutions = false)]
     private Task DisableAsync(DiscoveredMount mount) => ExecuteUnitActionAsync(HelperOperations.Disable, mount);
+
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    private async Task AddToDolphinPlacesAsync(DiscoveredMount mount)
+    {
+        ArgumentNullException.ThrowIfNull(mount);
+
+        await ExecuteAsync(async () =>
+        {
+            var result = await dolphinPlaces.AddAsync(mount.VisiblePath, mount.DisplayName);
+            Status = result.Added
+                ? $"Added {mount.DisplayName} to Dolphin Places."
+                : $"{mount.DisplayName} is already in Dolphin Places.";
+        });
+    }
 
     [RelayCommand(AllowConcurrentExecutions = false)]
     private async Task DeleteAsync(DiscoveredMount mount)
