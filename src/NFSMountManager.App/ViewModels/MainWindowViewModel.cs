@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NFSMountManager.Application;
 using NFSMountManager.Domain;
+using NFSMountManager.App.Services;
 
 namespace NFSMountManager.App.ViewModels;
 
@@ -14,6 +15,7 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly IIdentityService identity;
     private readonly IPrivilegedHelperClient helper;
     private readonly IMountPlanBuilder planBuilder;
+    private readonly IConfirmationService confirmation;
 
     public ObservableCollection<DiscoveredMount> Mounts { get; } = [];
 
@@ -67,13 +69,15 @@ public partial class MainWindowViewModel : ObservableObject
         ISettingsService settingsService,
         IIdentityService identity,
         IPrivilegedHelperClient helper,
-        IMountPlanBuilder planBuilder)
+        IMountPlanBuilder planBuilder,
+        IConfirmationService confirmation)
     {
         this.discovery = discovery;
         this.settingsService = settingsService;
         this.identity = identity;
         this.helper = helper;
         this.planBuilder = planBuilder;
+        this.confirmation = confirmation;
         _ = InitializeAsync();
     }
 
@@ -156,6 +160,42 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = false)]
     private Task DisableAsync(DiscoveredMount mount) => ExecuteUnitActionAsync(HelperOperations.Disable, mount);
 
+    [RelayCommand(AllowConcurrentExecutions = false)]
+    private async Task DeleteAsync(DiscoveredMount mount)
+    {
+        ArgumentNullException.ThrowIfNull(mount);
+
+        await ExecuteAsync(async () =>
+        {
+            if (!mount.CanDelete) return;
+
+            var confirmed = await confirmation.ConfirmAsync(
+                $"Delete {mount.DisplayName}?",
+                $"This will stop and remove the managed systemd units for {mount.VisiblePath}. "
+                + "The mount directories and remote files will not be deleted.");
+            if (!confirmed)
+            {
+                Status = "Delete canceled.";
+                return;
+            }
+
+            var archiveDirectory = CreateDeleteArchiveDirectory();
+            var response = await helper.ExecuteAsync(new HelperRequest(
+                HelperOperations.Delete,
+                UnitNames: GetDeleteUnits(mount),
+                ArchiveDirectory: archiveDirectory));
+            if (!response.Success)
+            {
+                Status = "Mount deletion failed.";
+                ErrorMessage = response.Message;
+                return;
+            }
+
+            await RefreshCoreAsync();
+            Status = $"Delete completed. Unit files archived at '{archiveDirectory}'.";
+        });
+    }
+
     private async Task InitializeAsync()
     {
         await ExecuteAsync(async () =>
@@ -231,6 +271,31 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         return [mount.AutomountUnit ?? mount.MountUnit];
+    }
+
+    private static IReadOnlyList<string> GetDeleteUnits(DiscoveredMount mount)
+    {
+        var units = new[]
+        {
+            mount.AutomountUnit ?? mount.MountUnit,
+            mount.MountUnit,
+            mount.RawAutomountUnit,
+            mount.RawMountUnit
+        };
+        return units.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    private static string CreateDeleteArchiveDirectory()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(home) || !Path.IsPathFullyQualified(home))
+            throw new InvalidOperationException("Unable to determine the current user's home directory.");
+
+        return Path.Combine(
+            home,
+            ".nfsmountmanager",
+            "deleted",
+            $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}");
     }
 
     private static async Task<string> StagePlanAsync(MountPlan plan, CancellationToken ct = default)

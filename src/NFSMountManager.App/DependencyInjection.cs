@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using NFSMountManager.App.Services;
 using NFSMountManager.App.ViewModels;
 using NFSMountManager.Application;
 using NFSMountManager.Infrastructure;
@@ -16,6 +17,7 @@ internal static class DependencyInjection
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<IIdentityService, IdentityService>();
         services.AddSingleton<IPrivilegedHelperClient, PrivilegedHelperClient>();
+        services.AddSingleton<IConfirmationService, ConfirmationService>();
         services.AddSingleton<MainWindowViewModel>();
         return services;
     }

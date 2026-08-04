@@ -1,0 +1,33 @@
+<Window
+    x:Class="NFSMountManager.App.Views.ConfirmationWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:NFSMountManager.App.ViewModels"
+    Width="480"
+    CanResize="False"
+    ShowInTaskbar="False"
+    SizeToContent="Height"
+    WindowStartupLocation="CenterOwner"
+    x:DataType="vm:ConfirmationWindowViewModel">
+    <StackPanel
+        Margin="24"
+        Spacing="18">
+        <TextBlock
+            Text="{Binding Message}"
+            TextWrapping="Wrap" />
+        <StackPanel
+            HorizontalAlignment="Right"
+            Orientation="Horizontal"
+            Spacing="8">
+            <Button
+                Command="{Binding CancelCommand}"
+                Content="Cancel"
+                MinWidth="90" />
+            <Button
+                Classes="accent"
+                Command="{Binding ConfirmCommand}"
+                Content="Delete"
+                MinWidth="90" />
+        </StackPanel>
+    </StackPanel>
+</Window>

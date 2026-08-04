@@ -102,17 +102,32 @@
                                                 IsEnabled="{Binding CanStop}"
                                                 IsVisible="{Binding ShowUnitActions}" />
                                             <Button
-                                                Command="{Binding $parent[Window].DataContext.EnableCommand}"
-                                                CommandParameter="{Binding}"
-                                                Content="Enable"
-                                                IsEnabled="{Binding CanEnable}"
-                                                IsVisible="{Binding ShowUnitActions}" />
-                                            <Button
-                                                Command="{Binding $parent[Window].DataContext.DisableCommand}"
-                                                CommandParameter="{Binding}"
-                                                Content="Disable"
-                                                IsEnabled="{Binding CanDisable}"
-                                                IsVisible="{Binding ShowUnitActions}" />
+                                                Content="⋮"
+                                                FontSize="20"
+                                                Padding="8,0"
+                                                IsVisible="{Binding ShowUnitActions}"
+                                                ToolTip.Tip="More mount actions">
+                                                <Button.Flyout>
+                                                    <MenuFlyout>
+                                                        <MenuItem
+                                                            Command="{Binding $parent[Window].DataContext.EnableCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="Enable"
+                                                            IsEnabled="{Binding CanEnable}" />
+                                                        <MenuItem
+                                                            Command="{Binding $parent[Window].DataContext.DisableCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="Disable"
+                                                            IsEnabled="{Binding CanDisable}" />
+                                                        <Separator />
+                                                        <MenuItem
+                                                            Command="{Binding $parent[Window].DataContext.DeleteCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="Delete"
+                                                            IsEnabled="{Binding CanDelete}" />
+                                                    </MenuFlyout>
+                                                </Button.Flyout>
+                                            </Button>
                                         </StackPanel>
                                     </Grid>
                                 </Border>

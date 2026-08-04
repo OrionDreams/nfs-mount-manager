@@ -21,6 +21,7 @@ public sealed class MountStatusTests
         Assert.True(mount.ShowUnitActions);
         Assert.True(mount.CanRestart);
         Assert.False(mount.CanStop);
+        Assert.True(mount.CanDelete);
         Assert.True(mount.CanEnable);
         Assert.False(mount.CanDisable);
     }
@@ -38,6 +39,7 @@ public sealed class MountStatusTests
         Assert.Equal(MountStatus.Enabled, mount.Status);
         Assert.True(mount.CanRestart);
         Assert.True(mount.CanStop);
+        Assert.True(mount.CanDelete);
         Assert.False(mount.CanEnable);
         Assert.True(mount.CanDisable);
     }
@@ -55,6 +57,7 @@ public sealed class MountStatusTests
         Assert.Equal(MountStatus.Running, mount.Status);
         Assert.True(mount.CanRestart);
         Assert.True(mount.CanStop);
+        Assert.True(mount.CanDelete);
         Assert.False(mount.CanEnable);
         Assert.True(mount.CanDisable);
     }
@@ -102,6 +105,7 @@ public sealed class MountStatusTests
         Assert.False(mount.ShowUnitActions);
         Assert.False(mount.CanRestart);
         Assert.False(mount.CanStop);
+        Assert.False(mount.CanDelete);
         Assert.False(mount.CanEnable);
         Assert.False(mount.CanDisable);
     }

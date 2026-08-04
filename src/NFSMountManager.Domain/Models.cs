@@ -78,6 +78,8 @@ public sealed record DiscoveredMount(
 
     public bool CanDisable => Status is MountStatus.Enabled or MountStatus.Running;
 
+    public bool CanDelete => IsCreated && ManagedByApp;
+
     public string StatusLabel => Status switch
     {
         MountStatus.NotCreated => "Not created",
@@ -106,7 +108,8 @@ public sealed record HelperRequest(
     CreateMountRequest? Create = null,
     string? UnitName = null,
     string? StagingDirectory = null,
-    IReadOnlyList<string>? UnitNames = null);
+    IReadOnlyList<string>? UnitNames = null,
+    string? ArchiveDirectory = null);
 public sealed record HelperResponse(bool Success, string Message, IReadOnlyList<string>? Details = null);
 
 public static class HelperOperations
@@ -116,6 +119,9 @@ public static class HelperOperations
     public const string Stop = "stop";
     public const string Enable = "enable";
     public const string Disable = "disable";
+    public const string Delete = "delete";
 
     public static bool IsUnitAction(string? operation) => operation is Restart or Stop or Enable or Disable;
+
+    public static bool IsDelete(string? operation) => operation == Delete;
 }

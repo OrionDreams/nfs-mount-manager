@@ -19,6 +19,10 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         return request.Operation switch
         {
             HelperOperations.Create => await CreateAsync(request.Create!, request.StagingDirectory, ct),
+            HelperOperations.Delete => await DeleteAsync(
+                request.UnitNames!,
+                request.ArchiveDirectory!,
+                ct),
             _ when HelperOperations.IsUnitAction(request.Operation) => await ExecuteUnitActionAsync(
                 request.Operation,
                 request.UnitNames ?? [request.UnitName!],
@@ -89,6 +93,45 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
                 await TryRunAsync("systemctl", ["daemon-reload"]);
             throw;
         }
+    }
+
+    private async Task<HelperResponse> DeleteAsync(
+        IReadOnlyList<string> unitNames,
+        string archiveDirectory,
+        CancellationToken ct)
+    {
+        var unitContents = ReadManagedUnitContents(unitNames);
+
+        // Stop in the dependency-safe order supplied by the unprivileged client:
+        // visible automount, visible mount, raw automount, raw mount.
+        foreach (var unitName in unitNames)
+            await RunCheckedAsync("systemctl", ["stop", unitName], $"Stop {unitName}", ct);
+
+        foreach (var unitName in unitNames.Where(IsAutomountUnit))
+            await RunCheckedAsync("systemctl", ["disable", unitName], $"Disable {unitName}", ct);
+
+        await EnsureUnitsInactiveAsync(unitNames, ct);
+        ArchiveUnitFiles(archiveDirectory, unitContents);
+
+        try
+        {
+            foreach (var unitName in unitContents.Keys)
+                File.Delete(GetUnitDestination(unitName));
+
+            await RunCheckedAsync(
+                "systemctl",
+                ["daemon-reload"],
+                "Reload systemd after deleting mount units",
+                ct);
+        }
+        catch
+        {
+            RestoreUnitFiles(unitContents);
+            await TryRunAsync("systemctl", ["daemon-reload"]);
+            throw;
+        }
+
+        return new(true, "Delete completed.", [archiveDirectory]);
     }
 
     private async Task PreflightMountAsync(CreateMountRequest request, CancellationToken ct)
@@ -277,7 +320,10 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
     {
         if (request.Operation == HelperOperations.Create)
         {
-            if (request.Create is null || request.UnitName is not null || request.UnitNames is not null)
+            if (request.Create is null
+                || request.UnitName is not null
+                || request.UnitNames is not null
+                || request.ArchiveDirectory is not null)
                 throw new ArgumentException("Create requests must contain only a create payload.");
             if (request.StagingDirectory is not null && !Path.IsPathFullyQualified(request.StagingDirectory))
                 throw new ArgumentException("The staging directory must be an absolute path.");
@@ -299,15 +345,34 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             return;
         }
 
+        if (HelperOperations.IsDelete(request.Operation))
+        {
+            if (request.Create is not null
+                || request.UnitName is not null
+                || request.StagingDirectory is not null
+                || request.UnitNames is null
+                || string.IsNullOrWhiteSpace(request.ArchiveDirectory))
+                throw new ArgumentException("Delete requests must contain unit names and an archive directory only.");
+
+            ValidateUnitNames(request.UnitNames);
+            ValidateArchiveDirectory(request.ArchiveDirectory);
+            return;
+        }
+
         if (!HelperOperations.IsUnitAction(request.Operation)
             || request.Create is not null
-            || request.StagingDirectory is not null)
+            || request.StagingDirectory is not null
+            || request.ArchiveDirectory is not null)
             throw new ArgumentException("Unsupported or malformed helper request.");
 
         if (request.UnitName is not null && request.UnitNames is not null)
             throw new ArgumentException("Specify either UnitName or UnitNames, not both.");
 
-        var unitNames = request.UnitNames ?? (request.UnitName is null ? Array.Empty<string>() : [request.UnitName]);
+        ValidateUnitNames(request.UnitNames ?? (request.UnitName is null ? Array.Empty<string>() : [request.UnitName]));
+    }
+
+    private static void ValidateUnitNames(IReadOnlyList<string> unitNames)
+    {
         if (unitNames.Count is 0 or > 16)
             throw new ArgumentException("Unit action requests must contain between one and sixteen unit names.");
 
@@ -316,6 +381,121 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             if (!MountValidation.IsValidUnitName(unitName, "mount")
                 && !MountValidation.IsValidUnitName(unitName, "automount"))
                 throw new ArgumentException("Invalid unit name.");
+        }
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadManagedUnitContents(IReadOnlyList<string> unitNames)
+    {
+        var contents = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var unitName in unitNames)
+        {
+            var destination = GetUnitDestination(unitName);
+            var file = new FileInfo(destination);
+            if (!file.Exists || file.LinkTarget is not null || Directory.Exists(destination))
+                throw new IOException($"Managed unit file '{destination}' is missing or unsafe.");
+
+            var content = File.ReadAllText(destination);
+            if (!content.Contains(ManagedMarker, StringComparison.Ordinal))
+                throw new UnauthorizedAccessException($"Refusing to delete unmanaged unit file '{destination}'.");
+
+            contents.Add(unitName, content);
+        }
+
+        return contents;
+    }
+
+    private async Task EnsureUnitsInactiveAsync(IReadOnlyList<string> unitNames, CancellationToken ct)
+    {
+        foreach (var unitName in unitNames)
+        {
+            var result = await runner.RunAsync(
+                "systemctl",
+                ["show", unitName, "--property=ActiveState", "--value"],
+                ct);
+            if (result.ExitCode != 0)
+                throw new InvalidOperationException($"Unable to verify that {unitName} stopped: {result.Error.Trim()}");
+            if (string.Equals(result.Output.Trim(), "active", StringComparison.Ordinal))
+                throw new IOException($"Unit '{unitName}' is still active.");
+        }
+    }
+
+    private static bool IsAutomountUnit(string unitName) =>
+        unitName.EndsWith(".automount", StringComparison.Ordinal);
+
+    private static string ValidateArchiveDirectory(string path)
+    {
+        if (!Path.IsPathFullyQualified(path))
+            throw new ArgumentException("The archive directory must be an absolute path.");
+
+        var fullPath = Path.GetFullPath(path);
+        var directory = new DirectoryInfo(fullPath);
+        var deleted = directory.Parent;
+        var root = deleted?.Parent;
+        if (deleted is null
+            || root is null
+            || !string.Equals(deleted.Name, "deleted", StringComparison.Ordinal)
+            || !string.Equals(root.Name, ".nfsmountmanager", StringComparison.Ordinal))
+            throw new UnauthorizedAccessException("Delete archives must be below ~/.nfsmountmanager/deleted.");
+
+        foreach (var existing in new[] { directory, deleted, root })
+        {
+            if (existing.Exists && existing.LinkTarget is not null)
+                throw new UnauthorizedAccessException($"Refusing to use symlinked archive directory '{existing.FullName}'.");
+        }
+
+        return fullPath;
+    }
+
+    private static void ArchiveUnitFiles(
+        string archiveDirectory,
+        IReadOnlyDictionary<string, string> unitContents)
+    {
+        var fullPath = ValidateArchiveDirectory(archiveDirectory);
+        var directory = new DirectoryInfo(fullPath);
+        if (directory.Exists && directory.EnumerateFileSystemInfos().Any())
+            throw new IOException($"Archive directory '{fullPath}' is not empty.");
+
+        directory.Create();
+        if (directory.LinkTarget is not null)
+            throw new UnauthorizedAccessException($"Refusing to use symlinked archive directory '{fullPath}'.");
+        if (OperatingSystem.IsLinux())
+            File.SetUnixFileMode(
+                fullPath,
+                UnixFileMode.UserRead
+                | UnixFileMode.UserWrite
+                | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead
+                | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead
+                | UnixFileMode.OtherExecute);
+
+        foreach (var (unitName, content) in unitContents)
+        {
+            var destination = Path.Combine(fullPath, unitName);
+            var temporary = $"{destination}.tmp-{Guid.NewGuid():N}";
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
+                {
+                    writer.Write(content);
+                    writer.Flush();
+                    stream.Flush(flushToDisk: true);
+                }
+
+                if (OperatingSystem.IsLinux())
+                    File.SetUnixFileMode(
+                        temporary,
+                        UnixFileMode.UserRead
+                        | UnixFileMode.UserWrite
+                        | UnixFileMode.GroupRead
+                        | UnixFileMode.OtherRead);
+                File.Move(temporary, destination);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) File.Delete(temporary);
+            }
         }
     }
 
@@ -465,6 +645,21 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             catch
             {
                 // Preserve the original failure; the helper remains fail-closed.
+            }
+        }
+    }
+
+    private static void RestoreUnitFiles(IReadOnlyDictionary<string, string> unitContents)
+    {
+        foreach (var (unitName, content) in unitContents)
+        {
+            try
+            {
+                AtomicWrite(GetUnitDestination(unitName), content);
+            }
+            catch
+            {
+                // Preserve the original deletion failure; recovery remains best effort.
             }
         }
     }
