@@ -70,7 +70,7 @@ public sealed record DiscoveredMount(
 
     public bool ShowUnitActions => !ShowCreateAction;
 
-    public bool CanStart => Status is MountStatus.Created or MountStatus.Enabled;
+    public bool CanRestart => Status is MountStatus.Created or MountStatus.Enabled or MountStatus.Running;
 
     public bool CanStop => Status == MountStatus.Running;
 
@@ -111,10 +111,10 @@ public sealed record HelperResponse(bool Success, string Message, IReadOnlyList<
 public static class HelperOperations
 {
     public const string Create = "create";
-    public const string Start = "start";
+    public const string Restart = "restart";
     public const string Stop = "stop";
     public const string Enable = "enable";
     public const string Disable = "disable";
 
-    public static bool IsUnitAction(string? operation) => operation is Start or Stop or Enable or Disable;
+    public static bool IsUnitAction(string? operation) => operation is Restart or Stop or Enable or Disable;
 }

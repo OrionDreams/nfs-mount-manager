@@ -175,7 +175,7 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
     {
         var arguments = operation switch
         {
-            HelperOperations.Start => new[] { "start", unitName },
+            HelperOperations.Restart => new[] { "restart", unitName },
             HelperOperations.Stop => new[] { "stop", unitName },
             HelperOperations.Enable => new[] { "enable", unitName },
             HelperOperations.Disable => new[] { "disable", unitName },

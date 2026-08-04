@@ -84,10 +84,10 @@
                                                 Content="Create"
                                                 IsVisible="{Binding ShowCreateAction}" />
                                             <Button
-                                                Command="{Binding $parent[Window].DataContext.StartCommand}"
+                                                Command="{Binding $parent[Window].DataContext.RestartCommand}"
                                                 CommandParameter="{Binding}"
-                                                Content="Start"
-                                                IsEnabled="{Binding CanStart}"
+                                                Content="Restart"
+                                                IsEnabled="{Binding CanRestart}"
                                                 IsVisible="{Binding ShowUnitActions}" />
                                             <Button
                                                 Command="{Binding $parent[Window].DataContext.StopCommand}"

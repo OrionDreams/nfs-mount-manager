@@ -145,7 +145,7 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand(AllowConcurrentExecutions = false)]
-    private Task StartAsync(DiscoveredMount mount) => ExecuteUnitActionAsync(HelperOperations.Start, mount);
+    private Task RestartAsync(DiscoveredMount mount) => ExecuteUnitActionAsync(HelperOperations.Restart, mount);
 
     [RelayCommand(AllowConcurrentExecutions = false)]
     private Task StopAsync(DiscoveredMount mount) => ExecuteUnitActionAsync(HelperOperations.Stop, mount);
@@ -211,6 +211,12 @@ public partial class MainWindowViewModel : ObservableObject
             var automounts = operation == HelperOperations.Enable
                 ? new[] { mount.RawAutomountUnit, mount.AutomountUnit }
                 : new[] { mount.AutomountUnit, mount.RawAutomountUnit };
+            return automounts.OfType<string>().ToArray();
+        }
+
+        if (operation == HelperOperations.Restart)
+        {
+            var automounts = new[] { mount.RawAutomountUnit, mount.AutomountUnit ?? mount.MountUnit };
             return automounts.OfType<string>().ToArray();
         }
 
