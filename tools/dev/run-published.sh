@@ -1,4 +1,4 @@
-#/bin/sh
+#!/bin/sh
 # Run this script after ./publish.sh
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
