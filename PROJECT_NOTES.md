@@ -23,7 +23,7 @@ Implemented in the prototype:
 - local UID/GID detection and remote identity suggestions;
 - configurable raw and visible mount roots;
 - start, stop, enable, and disable operations;
-- backups before overwriting managed unit files;
+- in-memory rollback of overwritten managed unit content without persistent backup files;
 - `systemd-escape` and `systemd-analyze verify` integration;
 - privileged helper invocation through `pkexec`;
 - Arch packaging, desktop entry, and polkit policy scaffolding;
@@ -37,6 +37,18 @@ Refactoring completed at this checkpoint:
 - the helper revalidates deserialized requests, rejects unsafe paths and symlinks, refuses unmanaged overwrites, and rolls back partial unit-file updates;
 - the unprivileged client resolves the helper from `NFSMOUNTMANAGER_HELPER_PATH`, falling back to the current directory;
 - the Avalonia composition root uses a dedicated DI registration module and the ViewModel handles async failures and UI-thread collection updates explicitly.
+
+## Current mount-creation workflow
+
+- The unprivileged app writes every generated unit to a unique directory under `~/.nfsmountmanager` before invoking the helper. These staged files are retained when creation fails so the exact generated content can be inspected.
+- Before touching `/etc/systemd/system`, the privileged helper performs a temporary preflight under `/tmp/nfsmountmanager/<unique-id>`: it mounts the NFS export and, for bindfs plans, the bindfs layer as well. Successful preflight mounts are unmounted and cleaned up before continuing.
+- The helper then copies only the planned unit files atomically, runs `systemd-analyze verify`, runs `systemctl daemon-reload`, verifies again, and explicitly enables/starts the raw NFS automount before the bindfs automount. Failures disable attempted automounts, restore/remove the planned unit files, and reload systemd.
+- Bindfs unit generation uses `DefaultDependencies=no`; the bindfs mount binds to the raw NFS mount with `BindsTo=` and explicit shutdown ordering, while the bindfs automount has the explicit raw-mount dependency. NFS network ordering remains on the `.mount` unit rather than the `.automount` unit.
+- NFS and systemd failures are augmented with mount-unit status details. The Avalonia UI presents these messages in a read-only, copyable text box and includes the staging directory path.
+
+## Known systemd verification consideration
+
+`systemd-analyze verify` evaluates the host systemd dependency graph, not only the text of the newly generated unit. Consequently, a host-level ordering cycle can mention unrelated boot services and can also affect verification of an existing known-working mount. The helper still treats a verification failure as fatal and rolls back the newly written units; the staged files remain available for diagnosis.
 
 ## Explicitly out of scope for the current prototype
 

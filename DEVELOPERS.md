@@ -20,7 +20,7 @@ When this guide and either architecture note disagree, stop and resolve the disc
 | `NFSMountManager.Domain` | Immutable models, enums, and validation | No UI, process, or systemd concerns |
 | `NFSMountManager.Application` | Use cases, contracts, and mount-plan generation | Depends on Domain; describes work without performing privileged writes |
 | `NFSMountManager.Infrastructure` | systemd discovery, settings, process execution, identity lookup, and helper client | Adapts operating-system services to Application contracts |
-| `NFSMountManager.Helper` | Narrow privileged operations launched through `pkexec` | Revalidates requests, writes units atomically, verifies units, reloads systemd, and controls units |
+| `NFSMountManager.Helper` | Narrow privileged operations launched through `pkexec` | Revalidates requests, preflights NFS/bindfs mounts, writes units atomically, verifies units, reloads systemd, and controls units in an explicit order |
 | `NFSMountManager.App` | Avalonia UI and ViewModels | Remains unprivileged and communicates through Application/Infrastructure contracts |
 | `NFSMountManager.Tests` | Unit tests for domain validation and application behavior | Must remain deterministic and avoid real system changes |
 
