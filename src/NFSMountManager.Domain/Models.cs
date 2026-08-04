@@ -95,7 +95,11 @@ public sealed record RemoteIdentitySuggestion(uint Uid, uint Gid, string SourceP
 
 public sealed record GeneratedUnit(string Name, string Content);
 
-public sealed record MountPlan(IReadOnlyList<GeneratedUnit> Units, IReadOnlyList<string> Directories, IReadOnlyList<string> AutomountUnitsToEnable);
+public sealed record MountPlan(
+    IReadOnlyList<GeneratedUnit> Units,
+    IReadOnlyList<string> Directories,
+    string NfsAutomountUnit,
+    string? BindFsAutomountUnit);
 
 public sealed record HelperRequest(
     string Operation,

@@ -8,6 +8,7 @@ namespace NFSMountManager.Helper;
 public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlanBuilder planBuilder)
 {
     private const string UnitDirectory = "/etc/systemd/system";
+    private const string PreflightDirectory = "/tmp/nfsmountmanager";
     private const string ManagedMarker = "Managed-By=NFSMountManager";
 
     public async Task<HelperResponse> ExecuteAsync(HelperRequest request, CancellationToken ct = default)
@@ -34,12 +35,10 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         var plan = await planBuilder.BuildAsync(request, ct);
         ValidatePlan(plan);
         var stagedUnits = ReadStagedUnits(stagingDirectory, plan);
-
-        foreach (var directory in plan.Directories) SecureCreateDirectory(directory);
+        await PreflightMountAsync(request, ct);
 
         var changes = new List<UnitFileChange>();
         var enabledAutomounts = new List<string>();
-        var systemdStateChanged = false;
         try
         {
             foreach (var unit in plan.Units)
@@ -52,30 +51,121 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             }
 
             var written = changes.Select(change => change.Destination).ToArray();
-            EnsureSuccess(await runner.RunAsync("systemd-analyze", ["verify", .. written], ct));
-            EnsureSuccess(await runner.RunAsync("systemctl", ["daemon-reload"], ct));
-            systemdStateChanged = true;
+            await RunCheckedAsync(
+                "systemd-analyze",
+                ["verify", .. written],
+                "Initial systemd unit verification",
+                ct);
+            await RunCheckedAsync(
+                "systemctl",
+                ["daemon-reload"],
+                "systemd daemon reload",
+                ct);
+            await RunCheckedAsync(
+                "systemd-analyze",
+                ["verify", .. written],
+                "Post-reload systemd unit verification",
+                ct);
 
-            foreach (var automount in plan.AutomountUnitsToEnable)
+            // Keep these operations explicit and ordered: the raw NFS automount
+            // must be enabled before the bindfs automount can be started.
+            enabledAutomounts.Add(plan.NfsAutomountUnit);
+            await EnableAutomountAsync(plan.NfsAutomountUnit, plan.NfsAutomountUnit, request, ct);
+
+            if (plan.BindFsAutomountUnit is { } bindFsAutomount)
             {
-                EnsureSuccess(await runner.RunAsync("systemctl", ["enable", "--now", automount], ct));
-                enabledAutomounts.Add(automount);
+                enabledAutomounts.Add(bindFsAutomount);
+                await EnableAutomountAsync(bindFsAutomount, plan.NfsAutomountUnit, request, ct);
             }
 
             return new(true, "Mount created.", written);
         }
         catch
         {
-            if (systemdStateChanged)
-            {
-                foreach (var automount in enabledAutomounts)
-                    await TryRunAsync("systemctl", ["disable", "--now", automount]);
-                await TryRunAsync("systemctl", ["daemon-reload"]);
-            }
-
+            foreach (var automount in enabledAutomounts)
+                await TryRunAsync("systemctl", ["disable", "--now", automount]);
             Rollback(changes);
+            if (changes.Count != 0)
+                await TryRunAsync("systemctl", ["daemon-reload"]);
             throw;
         }
+    }
+
+    private async Task PreflightMountAsync(CreateMountRequest request, CancellationToken ct)
+    {
+        var root = Path.Combine(PreflightDirectory, Guid.NewGuid().ToString("N"));
+        var rawPath = Path.Combine(root, "raw");
+        var visiblePath = Path.Combine(root, "visible");
+        var rawMounted = false;
+        var bindFsMounted = false;
+
+        try
+        {
+            EnsurePreflightDirectory(root);
+            Directory.CreateDirectory(rawPath);
+
+            var nfsResult = await runner.RunAsync(
+                "mount",
+                ["-t", "nfs4", "-o", MountPlanBuilder.NfsMountOptions, request.Remote, rawPath],
+                ct);
+            EnsurePreflightSuccess(nfsResult, $"NFS preflight mount for '{request.Remote}'", request.Remote);
+            rawMounted = true;
+
+            if (request.Mode == MountMode.BindFsMapping)
+            {
+                Directory.CreateDirectory(visiblePath);
+                var bindFsResult = await runner.RunAsync(
+                    "mount",
+                    ["-t", "fuse.bindfs", "-o", MountPlanBuilder.BindFsOptions(request.Mapping!), rawPath, visiblePath],
+                    ct);
+                EnsurePreflightSuccess(bindFsResult, "bindfs preflight mount", request.Remote);
+                bindFsMounted = true;
+            }
+        }
+        finally
+        {
+            if (bindFsMounted)
+                await TryRunAsync("umount", [visiblePath]);
+            if (rawMounted)
+                await TryRunAsync("umount", [rawPath]);
+
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch
+            {
+                // Preserve the temporary directory if cleanup needs manual attention.
+            }
+        }
+    }
+
+    private static void EnsurePreflightDirectory(string path)
+    {
+        var parent = new DirectoryInfo(PreflightDirectory);
+        if (parent.Exists && parent.LinkTarget is not null)
+            throw new UnauthorizedAccessException($"Refusing to use symlinked preflight directory '{PreflightDirectory}'.");
+
+        parent.Create();
+        if (OperatingSystem.IsLinux())
+            File.SetUnixFileMode(PreflightDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var directory = new DirectoryInfo(path);
+        if (directory.Exists)
+            throw new IOException($"Preflight directory '{path}' already exists.");
+
+        directory.Create();
+        if (OperatingSystem.IsLinux())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    private static void EnsurePreflightSuccess(ProcessResult result, string step, string remote)
+    {
+        if (result.ExitCode == 0) return;
+
+        var details = string.IsNullOrWhiteSpace(result.Error) ? result.Output : result.Error;
+        throw new InvalidOperationException(
+            BuildMountFailureMessage(remote, $"{step} failed: {details.Trim()}", details.Trim()));
     }
 
     private async Task<HelperResponse> ExecuteUnitActionAsync(
@@ -92,8 +182,83 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             _ => throw new ArgumentOutOfRangeException(nameof(operation))
         };
 
-        EnsureSuccess(await runner.RunAsync("systemctl", arguments, ct));
+        await RunCheckedAsync(
+            "systemctl",
+            arguments,
+            $"{operation} {unitName}",
+            ct);
         return new(true, $"{operation} completed for {unitName}.");
+    }
+
+    private async Task EnableAutomountAsync(
+        string automountUnit,
+        string diagnosticAutomountUnit,
+        CreateMountRequest request,
+        CancellationToken ct)
+    {
+        try
+        {
+            await RunCheckedAsync(
+                "systemctl",
+                ["enable", "--now", automountUnit],
+                $"Enable and start {automountUnit}",
+                ct);
+        }
+        catch (Exception ex)
+        {
+            var details = await ReadUnitStatusAsync(ToMountUnitName(diagnosticAutomountUnit));
+            var message = BuildMountFailureMessage(request.Remote, ex.Message, details);
+            throw new InvalidOperationException(message, ex);
+        }
+    }
+
+    private async Task<string> ReadUnitStatusAsync(string unitName)
+    {
+        try
+        {
+            var result = await runner.RunAsync(
+                "systemctl",
+                ["status", "--no-pager", "--full", unitName],
+                CancellationToken.None);
+            return string.Join(
+                    Environment.NewLine,
+                    new[] { result.Output.Trim(), result.Error.Trim() }
+                        .Where(text => !string.IsNullOrWhiteSpace(text)))
+                .Trim();
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static string BuildMountFailureMessage(string remote, string failure, string details)
+    {
+        if (details.Contains("No such file or directory", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"The NFS server reported that the remote path '{remote}' does not exist or is not exported. "
+                + $"Check the export path and its capitalization.{Environment.NewLine}{Environment.NewLine}"
+                + $"Systemd details:{Environment.NewLine}{details}";
+        }
+
+        if (details.Contains("Permission denied", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"The NFS server denied access to the remote path '{remote}'. "
+                + $"Check the export permissions and client access rules.{Environment.NewLine}{Environment.NewLine}"
+                + $"Systemd details:{Environment.NewLine}{details}";
+        }
+
+        return string.IsNullOrWhiteSpace(details)
+            ? failure
+            : $"{failure}{Environment.NewLine}{Environment.NewLine}Systemd details:{Environment.NewLine}{details}";
+    }
+
+    private static string ToMountUnitName(string automountUnit)
+    {
+        const string suffix = ".automount";
+        if (!automountUnit.EndsWith(suffix, StringComparison.Ordinal))
+            return automountUnit;
+        return $"{automountUnit[..^suffix.Length]}.mount";
     }
 
     private static void ValidateRequest(HelperRequest request)
@@ -206,9 +371,7 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         if (!File.ReadAllText(destination).Contains(ManagedMarker, StringComparison.Ordinal))
             throw new UnauthorizedAccessException("Refusing to overwrite an unmanaged unit file.");
 
-        var backup = $"{destination}.nfsmountmanager-backup-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}";
-        File.Copy(destination, backup, false);
-        return new(destination, true, backup);
+        return new(destination, true, File.ReadAllText(destination));
     }
 
     private static string GetUnitDestination(string unitName)
@@ -230,30 +393,6 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         var file = new FileInfo(destination);
         if (file.LinkTarget is not null || Directory.Exists(destination))
             throw new UnauthorizedAccessException("Refusing to follow a symlink or directory as a unit destination.");
-    }
-
-    private static void SecureCreateDirectory(string path)
-    {
-        var fullPath = Path.GetFullPath(path);
-        if (!MountValidation.IsSafeMountPath(fullPath))
-            throw new UnauthorizedAccessException("Mount directories must be below /mnt.");
-
-        EnsureNotSymlink("/mnt");
-        var relative = fullPath["/mnt".Length..].Trim('/');
-        var current = "/mnt";
-        foreach (var segment in relative.Split('/', StringSplitOptions.RemoveEmptyEntries))
-        {
-            current = Path.Combine(current, segment);
-            if (!Directory.Exists(current)) Directory.CreateDirectory(current);
-            EnsureNotSymlink(current);
-        }
-    }
-
-    private static void EnsureNotSymlink(string path)
-    {
-        var info = new DirectoryInfo(path);
-        if (info.LinkTarget is not null)
-            throw new UnauthorizedAccessException("Refusing to follow a symbolic link in a mount path.");
     }
 
     private static void AtomicWrite(string destination, string content)
@@ -293,7 +432,7 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             {
                 if (change.Existed)
                 {
-                    File.Move(change.BackupPath!, change.Destination, true);
+                    AtomicWrite(change.Destination, change.OriginalContent!);
                 }
                 else if (File.Exists(change.Destination))
                 {
@@ -319,12 +458,18 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         }
     }
 
-    private static void EnsureSuccess(ProcessResult result)
+    private async Task RunCheckedAsync(
+        string file,
+        IEnumerable<string> args,
+        string step,
+        CancellationToken ct)
     {
+        var result = await runner.RunAsync(file, args, ct);
         if (result.ExitCode == 0) return;
+
         var message = string.IsNullOrWhiteSpace(result.Error) ? result.Output : result.Error;
-        throw new InvalidOperationException(message.Trim());
+        throw new InvalidOperationException($"{step} failed: {message.Trim()}");
     }
 
-    private sealed record UnitFileChange(string Destination, bool Existed, string? BackupPath);
+    private sealed record UnitFileChange(string Destination, bool Existed, string? OriginalContent);
 }
