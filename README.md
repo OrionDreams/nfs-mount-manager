@@ -30,9 +30,13 @@ If restore or build reports intermediate-file contention, retry serially with
 The Linux configuration is stored below `$XDG_CONFIG_HOME/NFSMountManager` when
 `XDG_CONFIG_HOME` is absolute, or below `~/.config/NFSMountManager` otherwise.
 
+## Dependencies  
+`dotnet-runtime`, `bindfs`, `nfs-utils`, `polkit`, and `systemd`.
+
 ## Install on Arch/CachyOS
 
-Build the package from `packaging/arch/PKGBUILD`. Runtime dependencies include `bindfs`, `nfs-utils`, `polkit`, and `systemd`.
+Build the package from `packaging/arch/PKGBUILD`.
+
 
 ## Current prototype scope
 
