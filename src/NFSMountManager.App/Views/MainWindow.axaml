@@ -116,8 +116,9 @@
                 </Grid>
             </TabItem>
             <TabItem Header="New mount">
-                <ScrollViewer>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                     <StackPanel
+                        Width="720"
                         MaxWidth="720"
                         HorizontalAlignment="Left"
                         Spacing="10">
