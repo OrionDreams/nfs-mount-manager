@@ -2,6 +2,8 @@
 
 A Linux desktop application for managing systemd NFS mount/automount units, including optional bindfs UID/GID mapping.
 
+![NFSMountManager main application](presentation-media/app-main.jpg)
+
 ## Architecture
 
 - `NFSMountManager.App`: Avalonia UI, MVVM, unprivileged.
