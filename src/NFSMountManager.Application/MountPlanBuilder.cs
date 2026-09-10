@@ -37,7 +37,7 @@ public sealed class MountPlanBuilder(ISystemdEscaper escaper) : IMountPlanBuilde
             units.Add(new(rawMount, RawMount(request, raw, isRaw: true)));
             units.Add(new(rawAutomount, Automount(raw, request.Settings.TimeoutIdleSeconds, $"{request.ShareName} (RAW)")));
             units.Add(new(visibleMount, BindMount(request, raw, visible, rawMount, mapping)));
-            units.Add(new(visibleAutomount, BindFsAutomount(visible, request.Settings.TimeoutIdleSeconds, $"Mapped {request.ShareName}", rawMount)));
+            units.Add(new(visibleAutomount, BindFsAutomount(visible, request.Settings.TimeoutIdleSeconds, $"Mapped {request.ShareName}")));
             nfsAutomount = rawAutomount;
             bindFsAutomount = visibleAutomount;
         }
@@ -102,13 +102,12 @@ Options={BindFsOptions(mapping)}
 WantedBy=multi-user.target
 """;
 
-    private static string BindFsAutomount(string where, int timeout, string description, string rawMount) => $"""
+    private static string BindFsAutomount(string where, int timeout, string description) => $"""
 {Marker}
 [Unit]
 Description={EscapeValue(description)}
 DefaultDependencies=no
-Requires={EscapeValue(rawMount)}
-After=local-fs-pre.target {EscapeValue(rawMount)}
+After=local-fs-pre.target
 Before=umount.target
 Conflicts=umount.target
 

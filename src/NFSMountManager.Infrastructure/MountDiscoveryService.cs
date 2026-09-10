@@ -1,3 +1,4 @@
+using System.Globalization;
 using NFSMountManager.Application;
 using NFSMountManager.Domain;
 
@@ -16,8 +17,14 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
             .Cast<ParsedUnit>()
             .ToList();
 
+        var bindFsSources = parsed
+            .Where(unit => unit.Kind == UnitKind.Mount && unit.Type == "fuse.bindfs")
+            .Select(unit => unit.What)
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+
         var mounts = new List<DiscoveredMount>();
-        foreach (var mount in parsed.Where(IsSupportedMount))
+        foreach (var mount in parsed.Where(unit => IsSupportedMount(unit, bindFsSources)))
         {
             ct.ThrowIfCancellationRequested();
 
@@ -54,7 +61,11 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
                 state)
             {
                 IsCreated = isCreated,
-                AutomountStates = automountStates
+                AutomountStates = automountStates,
+                Mapping = usesBindFs ? ParseIdentityMapping(mount.Options) : null,
+                TimeoutIdleSeconds = automount?.TimeoutIdleSeconds
+                    ?? rawAutomount?.TimeoutIdleSeconds
+                    ?? 300
             });
         }
 
@@ -125,10 +136,12 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
             && Directory.Exists(rawMount.Where);
     }
 
-    private static bool IsSupportedMount(ParsedUnit unit) =>
+    private static bool IsSupportedMount(ParsedUnit unit, IReadOnlySet<string> bindFsSources) =>
         unit.Kind == UnitKind.Mount
         && !string.IsNullOrWhiteSpace(unit.Where)
-        && unit.Type is "nfs" or "fuse.bindfs";
+        && (unit.Type == "fuse.bindfs"
+            || (unit.Type is "nfs" or "nfs4"
+                && !bindFsSources.Contains(unit.Where)));
 
     private static ParsedUnit? ParseSafely(string file)
     {
@@ -153,6 +166,8 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
         string? what = null;
         string? where = null;
         string? type = null;
+        string? options = null;
+        int? timeoutIdleSeconds = null;
 
         foreach (var rawLine in lines)
         {
@@ -174,10 +189,18 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
                 if (key == "What") what = value;
                 if (key == "Where") where = value;
                 if (key == "Type") type = value;
+                if (key == "Options") options = value;
             }
             else if (section == "[Automount]" && key == "Where")
             {
                 where = value;
+            }
+            else if (section == "[Automount]"
+                && key == "TimeoutIdleSec"
+                && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var timeout)
+                && timeout >= 0)
+            {
+                timeoutIdleSeconds = timeout;
             }
         }
 
@@ -185,7 +208,34 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
             ? UnitKind.Automount
             : UnitKind.Mount;
         var managed = lines.Any(line => line.Contains("Managed-By=NFSMountManager", StringComparison.Ordinal));
-        return new(Path.GetFileName(file), kind, what, where, type, managed);
+        return new(Path.GetFileName(file), kind, what, where, type, options, timeoutIdleSeconds, managed);
+    }
+
+    private static IdentityMapping? ParseIdentityMapping(string? options)
+    {
+        var mapOption = options?
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault(option => option.StartsWith("map=", StringComparison.Ordinal));
+        if (mapOption is null) return null;
+
+        var mapping = mapOption["map=".Length..].Split(':');
+        if (mapping.Length != 2) return null;
+
+        var users = mapping[0].Split('/');
+        var groups = mapping[1].Split('/');
+        if (users.Length != 2
+            || groups.Length != 2
+            || groups[0].Length < 2
+            || groups[1].Length < 2
+            || groups[0][0] != '@'
+            || groups[1][0] != '@'
+            || !uint.TryParse(users[0], NumberStyles.None, CultureInfo.InvariantCulture, out var remoteUid)
+            || !uint.TryParse(users[1], NumberStyles.None, CultureInfo.InvariantCulture, out var localUid)
+            || !uint.TryParse(groups[0][1..], NumberStyles.None, CultureInfo.InvariantCulture, out var remoteGid)
+            || !uint.TryParse(groups[1][1..], NumberStyles.None, CultureInfo.InvariantCulture, out var localGid))
+            return null;
+
+        return new IdentityMapping(localUid, localGid, remoteUid, remoteGid);
     }
 
     private enum UnitKind
@@ -194,5 +244,13 @@ public sealed class MountDiscoveryService(IProcessRunner runner) : IMountDiscove
         Automount
     }
 
-    private sealed record ParsedUnit(string Name, UnitKind Kind, string? What, string? Where, string? Type, bool Managed);
+    private sealed record ParsedUnit(
+        string Name,
+        UnitKind Kind,
+        string? What,
+        string? Where,
+        string? Type,
+        string? Options,
+        int? TimeoutIdleSeconds,
+        bool Managed);
 }

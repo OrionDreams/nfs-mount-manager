@@ -22,6 +22,7 @@ public sealed class MountStatusTests
         Assert.True(mount.CanRestart);
         Assert.False(mount.CanStop);
         Assert.True(mount.CanDelete);
+        Assert.True(mount.CanRebuild);
         Assert.True(mount.CanEnable);
         Assert.False(mount.CanDisable);
     }
@@ -83,10 +84,12 @@ public sealed class MountStatusTests
             [
                 CreateAutomountState("mnt-share.automount", "enabled"),
                 CreateAutomountState("mnt-raw-share.automount", "disabled")
-            ]
+            ],
+            Mapping = new IdentityMapping(1000, 1000, 2000, 2000)
         };
 
         Assert.False(mount.IsEnabled);
+        Assert.True(mount.CanRebuild);
         Assert.Equal(MountStatus.Created, mount.Status);
     }
 

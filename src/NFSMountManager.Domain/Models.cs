@@ -45,6 +45,10 @@ public sealed record DiscoveredMount(
 
     public IReadOnlyList<UnitState> AutomountStates { get; init; } = Array.Empty<UnitState>();
 
+    public IdentityMapping? Mapping { get; init; }
+
+    public int TimeoutIdleSeconds { get; init; } = 300;
+
     public IReadOnlyList<string> ManagedUnitFiles =>
         new[] { MountUnit, AutomountUnit, RawMountUnit, RawAutomountUnit }
             .OfType<string>()
@@ -79,6 +83,12 @@ public sealed record DiscoveredMount(
     public bool CanDisable => Status is MountStatus.Enabled or MountStatus.Running;
 
     public bool CanDelete => IsCreated && ManagedByApp;
+
+    public bool CanRebuild =>
+        IsCreated
+        && ManagedByApp
+        && !string.IsNullOrWhiteSpace(Remote)
+        && (!UsesBindFs || Mapping is not null);
 
     public string StatusLabel => Status switch
     {
@@ -115,6 +125,7 @@ public sealed record HelperResponse(bool Success, string Message, IReadOnlyList<
 public static class HelperOperations
 {
     public const string Create = "create";
+    public const string Rebuild = "rebuild";
     public const string Restart = "restart";
     public const string Stop = "stop";
     public const string Enable = "enable";

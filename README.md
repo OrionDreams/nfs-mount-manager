@@ -56,6 +56,7 @@ Implemented:
 - remote UID/GID suggestion from an already mounted matching export, with a warning;
 - configurable raw and visible mount roots;
 - start, stop, enable, and disable units;
+- rebuild complete managed mount unit sets from their discovered configuration;
 - backups before overwriting;
 - `systemd-escape` and `systemd-analyze verify`;
 - Polkit policy and native package scaffolding.

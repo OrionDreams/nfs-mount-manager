@@ -152,6 +152,57 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand(AllowConcurrentExecutions = false)]
+    private async Task RebuildAsync(DiscoveredMount mount)
+    {
+        ArgumentNullException.ThrowIfNull(mount);
+
+        await ExecuteAsync(async () =>
+        {
+            if (!mount.CanRebuild)
+            {
+                Status = "Only complete mounts managed by NFSMountManager can be rebuilt.";
+                return;
+            }
+
+            var request = CreateRebuildRequest(mount);
+            var errors = MountValidation.Validate(request);
+            if (errors.Count != 0)
+            {
+                Status = string.Join(" ", errors);
+                return;
+            }
+
+            var confirmed = await confirmation.ConfirmAsync(
+                $"Rebuild {mount.DisplayName}?",
+                $"This will regenerate all managed systemd unit files for {mount.VisiblePath} "
+                + "and restart its automounts. The remote files will not be changed.");
+            if (!confirmed)
+            {
+                Status = "Rebuild canceled.";
+                return;
+            }
+
+            var plan = await planBuilder.BuildAsync(request);
+            var stagingDirectory = await StagePlanAsync(plan);
+            var response = await helper.ExecuteAsync(
+                new HelperRequest(
+                    HelperOperations.Rebuild,
+                    request,
+                    StagingDirectory: stagingDirectory,
+                    UnitNames: mount.ManagedUnitFiles));
+            if (!response.Success)
+            {
+                Status = "Mount rebuild failed.";
+                ErrorMessage = $"{response.Message}{Environment.NewLine}Generated unit files remain at '{stagingDirectory}'.";
+                return;
+            }
+
+            await RefreshCoreAsync();
+            Status = response.Message;
+        });
+    }
+
+    [RelayCommand(AllowConcurrentExecutions = false)]
     private Task RestartAsync(DiscoveredMount mount) => ExecuteUnitActionAsync(HelperOperations.Restart, mount);
 
     [RelayCommand(AllowConcurrentExecutions = false)]
@@ -288,6 +339,51 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         return [mount.AutomountUnit ?? mount.MountUnit];
+    }
+
+    private static CreateMountRequest CreateRebuildRequest(DiscoveredMount mount)
+    {
+        var visiblePath = NormalizeMountPath(mount.VisiblePath, "visible");
+        var visibleRoot = Path.GetDirectoryName(visiblePath);
+        var shareName = Path.GetFileName(visiblePath);
+        if (string.IsNullOrWhiteSpace(visibleRoot) || string.IsNullOrWhiteSpace(shareName))
+            throw new InvalidOperationException("Unable to determine the visible mount layout.");
+        if (string.IsNullOrWhiteSpace(mount.Remote))
+            throw new InvalidOperationException("Unable to determine the remote NFS directory.");
+
+        var rawRoot = "/mnt/.raw";
+        if (mount.UsesBindFs)
+        {
+            if (string.IsNullOrWhiteSpace(mount.RawPath) || mount.Mapping is null)
+                throw new InvalidOperationException("Unable to determine the existing bindfs configuration.");
+
+            var rawPath = NormalizeMountPath(mount.RawPath, "raw");
+            rawRoot = Path.GetDirectoryName(rawPath)
+                ?? throw new InvalidOperationException("Unable to determine the raw mount layout.");
+        }
+
+        return new CreateMountRequest(
+            mount.Remote,
+            shareName,
+            mount.UsesBindFs ? MountMode.BindFsMapping : MountMode.ExactServerIdentity,
+            new AppSettings(rawRoot, visibleRoot, mount.TimeoutIdleSeconds),
+            mount.UsesBindFs ? mount.Mapping : null,
+            OverwriteExisting: true);
+    }
+
+    private static string NormalizeMountPath(string path, string label)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
+            throw new InvalidOperationException($"Unable to determine the {label} mount path.");
+
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidOperationException($"The existing {label} mount path is invalid.", ex);
+        }
     }
 
     private static IReadOnlyList<string> GetDeleteUnits(DiscoveredMount mount)

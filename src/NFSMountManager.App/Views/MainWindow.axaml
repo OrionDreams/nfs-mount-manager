@@ -119,6 +119,11 @@
                                                             CommandParameter="{Binding}"
                                                             Header="Disable"
                                                             IsEnabled="{Binding CanDisable}" />
+                                                        <MenuItem
+                                                            Command="{Binding $parent[Window].DataContext.RebuildCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="Rebuild unit files"
+                                                            IsEnabled="{Binding CanRebuild}" />
                                                         <Separator />
                                                         <MenuItem
                                                             Command="{Binding $parent[Window].DataContext.AddToDolphinPlacesCommand}"

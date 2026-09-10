@@ -62,8 +62,9 @@ public sealed class MountPlanBuilderTests
         Assert.Contains("Options=map=2000/1000:@2000/@1000", plan.Units[2].Content);
         Assert.Contains("[Install]\nWantedBy=multi-user.target", plan.Units[2].Content);
         Assert.Contains("DefaultDependencies=no", plan.Units[3].Content);
-        Assert.Contains("Requires=mnt-.raw-files.mount", plan.Units[3].Content);
-        Assert.Contains("After=local-fs-pre.target mnt-.raw-files.mount", plan.Units[3].Content);
+        Assert.DoesNotContain("Requires=mnt-.raw-files.mount", plan.Units[3].Content);
+        Assert.Contains("After=local-fs-pre.target", plan.Units[3].Content);
+        Assert.DoesNotContain("mnt-.raw-files.mount", plan.Units[3].Content);
         Assert.Contains("Before=umount.target", plan.Units[3].Content);
         Assert.Contains("Conflicts=umount.target", plan.Units[3].Content);
         Assert.Contains("Description=Mapped files", plan.Units[3].Content);

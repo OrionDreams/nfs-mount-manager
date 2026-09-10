@@ -18,7 +18,18 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
 
         return request.Operation switch
         {
-            HelperOperations.Create => await CreateAsync(request.Create!, request.StagingDirectory, ct),
+            HelperOperations.Create => await CreateAsync(
+                request.Create!,
+                request.StagingDirectory,
+                rebuild: false,
+                expectedUnitNames: null,
+                ct: ct),
+            HelperOperations.Rebuild => await CreateAsync(
+                request.Create!,
+                request.StagingDirectory,
+                rebuild: true,
+                expectedUnitNames: request.UnitNames!,
+                ct: ct),
             HelperOperations.Delete => await DeleteAsync(
                 request.UnitNames!,
                 request.ArchiveDirectory!,
@@ -34,15 +45,18 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
     private async Task<HelperResponse> CreateAsync(
         CreateMountRequest request,
         string? stagingDirectory,
+        bool rebuild,
+        IReadOnlyList<string>? expectedUnitNames,
         CancellationToken ct)
     {
         var plan = await planBuilder.BuildAsync(request, ct);
         ValidatePlan(plan);
+        if (rebuild) ValidateRebuildUnitSet(plan, expectedUnitNames!);
         var stagedUnits = ReadStagedUnits(stagingDirectory, plan);
         await PreflightMountAsync(request, ct);
 
         var changes = new List<UnitFileChange>();
-        var enabledAutomounts = new List<string>();
+        var activatedAutomounts = new List<string>();
         try
         {
             foreach (var unit in plan.Units)
@@ -73,24 +87,42 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
 
             // Keep these operations explicit and ordered: the raw NFS automount
             // must be enabled before the bindfs automount can be started.
-            enabledAutomounts.Add(plan.NfsAutomountUnit);
-            await EnableAutomountAsync(plan.NfsAutomountUnit, plan.NfsAutomountUnit, request, ct);
+            activatedAutomounts.Add(plan.NfsAutomountUnit);
+            if (rebuild)
+                await RestartAutomountAsync(plan.NfsAutomountUnit, plan.NfsAutomountUnit, request, ct);
+            else
+                await EnableAutomountAsync(plan.NfsAutomountUnit, plan.NfsAutomountUnit, request, ct);
 
             if (plan.BindFsAutomountUnit is { } bindFsAutomount)
             {
-                enabledAutomounts.Add(bindFsAutomount);
-                await EnableAutomountAsync(bindFsAutomount, plan.NfsAutomountUnit, request, ct);
+                activatedAutomounts.Add(bindFsAutomount);
+                if (rebuild)
+                    await RestartAutomountAsync(bindFsAutomount, plan.NfsAutomountUnit, request, ct);
+                else
+                    await EnableAutomountAsync(bindFsAutomount, plan.NfsAutomountUnit, request, ct);
             }
 
-            return new(true, "Mount created.", written);
+            return new(true, rebuild ? "Mount rebuilt." : "Mount created.", written);
         }
         catch
         {
-            foreach (var automount in enabledAutomounts)
-                await TryRunAsync("systemctl", ["disable", "--now", automount]);
-            Rollback(changes);
-            if (changes.Count != 0)
-                await TryRunAsync("systemctl", ["daemon-reload"]);
+            if (rebuild)
+            {
+                Rollback(changes);
+                if (changes.Count != 0)
+                    await TryRunAsync("systemctl", ["daemon-reload"]);
+                foreach (var automount in activatedAutomounts)
+                    await TryRunAsync("systemctl", ["restart", automount]);
+            }
+            else
+            {
+                foreach (var automount in activatedAutomounts)
+                    await TryRunAsync("systemctl", ["disable", "--now", automount]);
+                Rollback(changes);
+                if (changes.Count != 0)
+                    await TryRunAsync("systemctl", ["daemon-reload"]);
+            }
+
             throw;
         }
     }
@@ -267,6 +299,28 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         }
     }
 
+    private async Task RestartAutomountAsync(
+        string automountUnit,
+        string diagnosticAutomountUnit,
+        CreateMountRequest request,
+        CancellationToken ct)
+    {
+        try
+        {
+            await RunCheckedAsync(
+                "systemctl",
+                ["restart", automountUnit],
+                $"Restart {automountUnit} after rebuild",
+                ct);
+        }
+        catch (Exception ex)
+        {
+            var details = await ReadUnitStatusAsync(ToMountUnitName(diagnosticAutomountUnit));
+            var message = BuildMountFailureMessage(request.Remote, ex.Message, details);
+            throw new InvalidOperationException(message, ex);
+        }
+    }
+
     private async Task<string> ReadUnitStatusAsync(string unitName)
     {
         try
@@ -318,13 +372,18 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
 
     private static void ValidateRequest(HelperRequest request)
     {
-        if (request.Operation == HelperOperations.Create)
+        if (request.Operation is HelperOperations.Create or HelperOperations.Rebuild)
         {
+            var rebuild = request.Operation == HelperOperations.Rebuild;
             if (request.Create is null
                 || request.UnitName is not null
-                || request.UnitNames is not null
+                || (!rebuild && request.UnitNames is not null)
+                || (rebuild && request.UnitNames is null)
                 || request.ArchiveDirectory is not null)
-                throw new ArgumentException("Create requests must contain only a create payload.");
+                throw new ArgumentException("Create and rebuild requests must contain only their mount payload.");
+            if (rebuild && !request.Create.OverwriteExisting)
+                throw new ArgumentException("Rebuild requests must allow overwriting the managed unit files.");
+            if (rebuild) ValidateUnitNames(request.UnitNames!);
             if (request.StagingDirectory is not null && !Path.IsPathFullyQualified(request.StagingDirectory))
                 throw new ArgumentException("The staging directory must be an absolute path.");
 
@@ -518,6 +577,27 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
                 throw new InvalidOperationException("The generated mount plan contains an invalid unit name.");
             if (string.IsNullOrWhiteSpace(unit.Content) || unit.Content.Contains('\0'))
                 throw new InvalidOperationException("The generated mount plan contains invalid unit content.");
+        }
+    }
+
+    private static void ValidateRebuildUnitSet(MountPlan plan, IReadOnlyList<string> expectedUnitNames)
+    {
+        var plannedUnitNames = plan.Units
+            .Select(unit => unit.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var requestedUnitNames = expectedUnitNames.ToHashSet(StringComparer.Ordinal);
+        if (!plannedUnitNames.SetEquals(requestedUnitNames))
+            throw new InvalidDataException("The rebuild unit set does not match the existing mount.");
+
+        foreach (var unitName in requestedUnitNames)
+        {
+            var destination = GetUnitDestination(unitName);
+            var file = new FileInfo(destination);
+            if (!file.Exists || file.LinkTarget is not null || Directory.Exists(destination))
+                throw new IOException($"Managed unit file '{destination}' is missing or unsafe.");
+
+            if (!File.ReadAllText(destination).Contains(ManagedMarker, StringComparison.Ordinal))
+                throw new UnauthorizedAccessException($"Refusing to rebuild unmanaged unit file '{destination}'.");
         }
     }
 
