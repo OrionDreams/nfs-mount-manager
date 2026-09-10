@@ -26,8 +26,8 @@
             <Button
                 Classes="accent"
                 Command="{Binding ConfirmCommand}"
-                Content="Delete"
-                MinWidth="90" />
+                Content="{Binding ConfirmButtonText}"
+                MinWidth="140" />
         </StackPanel>
     </StackPanel>
 </Window>
