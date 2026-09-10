@@ -46,6 +46,31 @@ public sealed class MountStatusTests
     }
 
     [Fact]
+    public void Allows_temporary_rebuild_for_unmanaged_direct_mounts_with_discovered_remote()
+    {
+        var mount = new DiscoveredMount(
+            "share",
+            "/mnt/share",
+            null,
+            "server:/export",
+            false,
+            false,
+            "mnt-share.mount",
+            "mnt-share.automount",
+            null,
+            null,
+            CreateMountState(isActive: false))
+        {
+            IsCreated = true,
+            AutomountStates = [CreateAutomountState("mnt-share.automount", "enabled")]
+        };
+
+        Assert.False(mount.ManagedByApp);
+        Assert.True(mount.CanRebuild);
+        Assert.False(mount.CanDelete);
+    }
+
+    [Fact]
     public void Reports_running_when_the_visible_mount_is_active()
     {
         var mount = CreateDirectMount(

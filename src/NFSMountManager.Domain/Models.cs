@@ -86,7 +86,6 @@ public sealed record DiscoveredMount(
 
     public bool CanRebuild =>
         IsCreated
-        && ManagedByApp
         && !string.IsNullOrWhiteSpace(Remote)
         && (!UsesBindFs || Mapping is not null);
 

@@ -160,7 +160,7 @@ public partial class MainWindowViewModel : ObservableObject
         {
             if (!mount.CanRebuild)
             {
-                Status = "Only complete mounts managed by NFSMountManager can be rebuilt.";
+                Status = "Only complete NFS mounts with discoverable configuration can be rebuilt.";
                 return;
             }
 
@@ -174,7 +174,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             var confirmed = await confirmation.ConfirmAsync(
                 $"Rebuild {mount.DisplayName}?",
-                $"This will regenerate all managed systemd unit files for {mount.VisiblePath} "
+                $"This will regenerate all systemd unit files for {mount.VisiblePath} "
                 + "and restart its automounts. The remote files will not be changed.");
             if (!confirmed)
             {

@@ -52,6 +52,7 @@ public sealed class MountPlanBuilderTests
         Assert.Contains("Description=NFS files (RAW. See the mapped ones)", plan.Units[0].Content);
         Assert.Contains("Type=nfs4", plan.Units[0].Content);
         Assert.Contains("Description=Automount files (RAW)", plan.Units[1].Content);
+        Assert.Contains("TimeoutIdleSec=0", plan.Units[1].Content);
         Assert.DoesNotContain("After=network-online.target", plan.Units[1].Content);
         Assert.Contains("Description=Mapped files", plan.Units[2].Content);
         Assert.Contains("DefaultDependencies=no", plan.Units[2].Content);
@@ -68,6 +69,7 @@ public sealed class MountPlanBuilderTests
         Assert.Contains("Before=umount.target", plan.Units[3].Content);
         Assert.Contains("Conflicts=umount.target", plan.Units[3].Content);
         Assert.Contains("Description=Mapped files", plan.Units[3].Content);
+        Assert.Contains("TimeoutIdleSec=300", plan.Units[3].Content);
     }
 
     private sealed class FakeEscaper : ISystemdEscaper

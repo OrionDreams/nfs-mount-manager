@@ -63,7 +63,10 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             {
                 ct.ThrowIfCancellationRequested();
                 var destination = GetUnitDestination(unit.Name);
-                var change = PrepareUnitFileChange(destination, request.OverwriteExisting);
+                var change = PrepareUnitFileChange(
+                    destination,
+                    request.OverwriteExisting,
+                    allowUnmanagedOverwrite: rebuild);
                 changes.Add(change);
                 AtomicWrite(destination, stagedUnits[unit.Name]);
             }
@@ -594,10 +597,7 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
             var destination = GetUnitDestination(unitName);
             var file = new FileInfo(destination);
             if (!file.Exists || file.LinkTarget is not null || Directory.Exists(destination))
-                throw new IOException($"Managed unit file '{destination}' is missing or unsafe.");
-
-            if (!File.ReadAllText(destination).Contains(ManagedMarker, StringComparison.Ordinal))
-                throw new UnauthorizedAccessException($"Refusing to rebuild unmanaged unit file '{destination}'.");
+                throw new IOException($"Unit file '{destination}' is missing or unsafe.");
         }
     }
 
@@ -642,7 +642,10 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
         return staged;
     }
 
-    private static UnitFileChange PrepareUnitFileChange(string destination, bool overwriteExisting)
+    private static UnitFileChange PrepareUnitFileChange(
+        string destination,
+        bool overwriteExisting,
+        bool allowUnmanagedOverwrite)
     {
         EnsureSafeDestination(destination);
         var file = new FileInfo(destination);
@@ -651,7 +654,7 @@ public sealed class PrivilegedOperationService(IProcessRunner runner, IMountPlan
 
         if (!overwriteExisting)
             throw new IOException($"{destination} already exists.");
-        if (!File.ReadAllText(destination).Contains(ManagedMarker, StringComparison.Ordinal))
+        if (!allowUnmanagedOverwrite && !File.ReadAllText(destination).Contains(ManagedMarker, StringComparison.Ordinal))
             throw new UnauthorizedAccessException("Refusing to overwrite an unmanaged unit file.");
 
         return new(destination, true, File.ReadAllText(destination));

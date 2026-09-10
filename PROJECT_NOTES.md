@@ -23,7 +23,7 @@ Implemented in the prototype:
 - local UID/GID detection and remote identity suggestions;
 - configurable raw and visible mount roots;
 - start, stop, enable, and disable operations;
-- rebuilding complete managed mount unit sets from their discovered configuration;
+- rebuilding complete mount unit sets from their discovered configuration, including temporary adoption of unmanaged unit files;
 - adding managed mount paths to Dolphin's user Places from the per-mount action menu;
 - in-memory rollback of overwritten managed unit content without persistent backup files;
 - `systemd-escape` and `systemd-analyze verify` integration;
@@ -45,9 +45,10 @@ Refactoring completed at this checkpoint:
 - The unprivileged app writes every generated unit to a unique directory under `~/.nfs-mount-manager` before invoking the helper. These staged files are retained when creation fails so the exact generated content can be inspected.
 - Before touching `/etc/systemd/system`, the privileged helper performs a temporary preflight under `/tmp/nfs-mount-manager/<unique-id>`: it mounts the NFS export and, for bindfs plans, the bindfs layer as well. Successful preflight mounts are unmounted and cleaned up before continuing.
 - The helper then copies only the planned unit files atomically, runs `systemd-analyze verify`, runs `systemctl daemon-reload`, verifies again, and explicitly enables/starts the raw NFS automount before the bindfs automount. Failures disable attempted automounts, restore/remove the planned unit files, and reload systemd.
-- Rebuild requests regenerate the complete managed unit set, verify that the requested unit names and existing files match the mount, atomically replace only managed files, reload systemd, and restart the automounts so changed dependencies apply immediately.
+- Rebuild requests regenerate the complete unit set, verify that the requested unit names and existing files match the mount, atomically replace those files, reload systemd, and restart the automounts so changed dependencies apply immediately. This temporarily allows adopting unmanaged units by replacing them with generated NFSMountManager-managed units.
 - Bindfs unit generation uses `DefaultDependencies=no`; the bindfs mount binds to the raw NFS mount with `BindsTo=` and explicit shutdown ordering. NFS network ordering remains on the `.mount` unit rather than the `.automount` unit.
-- The bindfs visible automount remains independent from the raw NFS `.mount`; only the matching bindfs `.mount` pulls in and follows the raw mount. This allows the visible automount to trigger recovery after the raw NFS idle timeout.
+- The bindfs visible automount remains independent from the raw NFS `.mount`; only the matching bindfs `.mount` pulls in and follows the raw mount. This avoids stopping the visible automount when the raw mount is restarted or recovered.
+- Bindfs-backed raw automounts use `TimeoutIdleSec=0` because browsing through bindfs does not reliably keep the raw automount's idle timer active. The visible bindfs automount still uses the configured idle timeout.
 - NFS and systemd failures are augmented with mount-unit status details. The Avalonia UI presents these messages in a read-only, copyable text box and includes the staging directory path.
 
 ## Known systemd verification consideration
@@ -56,7 +57,7 @@ Refactoring completed at this checkpoint:
 
 ## Explicitly out of scope for the current prototype
 
-- adopting or editing unmanaged units;
+- broad unmanaged-unit editing beyond the temporary rebuild/adoption path;
 - destructive removal of units or mount directories;
 - a live journal viewer;
 - non-Arch packaging recipes;

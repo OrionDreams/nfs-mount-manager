@@ -35,7 +35,7 @@ public sealed class MountPlanBuilder(ISystemdEscaper escaper) : IMountPlanBuilde
             var mapping = request.Mapping!;
 
             units.Add(new(rawMount, RawMount(request, raw, isRaw: true)));
-            units.Add(new(rawAutomount, Automount(raw, request.Settings.TimeoutIdleSeconds, $"{request.ShareName} (RAW)")));
+            units.Add(new(rawAutomount, Automount(raw, 0, $"{request.ShareName} (RAW)")));
             units.Add(new(visibleMount, BindMount(request, raw, visible, rawMount, mapping)));
             units.Add(new(visibleAutomount, BindFsAutomount(visible, request.Settings.TimeoutIdleSeconds, $"Mapped {request.ShareName}")));
             nfsAutomount = rawAutomount;
